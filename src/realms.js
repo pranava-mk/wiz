@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import * as K from './kit.js';
 import { detail } from './textures.js';
-import { ELEMENTS, FIRE, WATER, WIND, EARTH, GRAVITY, makeOrb } from './orbs.js';
+import { sculpt, pair, chain, CORPSE_PARTS, CORPSES, FLESH, BONE, IRON, TAR } from './flesh.js';
+import { LANDS } from './story.js';
 const { part, bake, scatter, meshes, cyl, cone, ico, box, sph, tor, lathe, lumpy, bend, fbm, noise2, smooth, lerp, TAU, R, time, GLSL_NOISE, leaves } = K;
 
 const SIZE = 240, CELLS = 224;
@@ -20,8 +21,9 @@ function liquidMaterial(kind, y, heights) {
       float foam=smoothstep(.42,.0,depth+(texture2D(uD,vP*.18+uT*.02).b-.45)*.7)+smoothstep(.06,.0,abs(depth-.5-.12*sin(uT*1.2+vP.x*.4)+(texture2D(uD,vP*.2).b-.45)*.5))*.45; c=mix(c,vec3(.92,1.,.98)*(uSunCol*.25+.35),clamp(foam,0.,1.)*.8); float alpha=clamp(smoothstep(.0,.5,depth)*.62+fr*.5+foam*.5+smoothstep(.5,3.,depth)*.25,0.,1.);`,
     lava: `vec2 fl=vec2(uT*.02,uT*.012); vec3 t1=texture2D(uB,vP*.055+fl).rgb, t2=texture2D(uB,vP*.13-fl*1.7+t1.xy*.12).rgb; float n=fbm2(vP*.10+fl*3.); float crust=smoothstep(.34,.62,t1.b*.55+t2.b*.45+(n-.45)*.7-smoothstep(1.4,.0,depth)*-.22);
       float heat=1.-crust; vec3 c=mix(vec3(.05,.012,.012)*(.4+t2.b),vec3(2.6,.42,.03),smoothstep(.05,.55,heat)); c=mix(c,vec3(5.,2.3,.45),smoothstep(.55,.95,heat)); c+=vec3(1.4,.25,.02)*pow(heat,2.)*(.6+.4*sin(uT*1.3+vP.x*.2)); c+=vec3(2.2,.5,.05)*smoothstep(.35,.0,depth); float alpha=1.;`,
-    cloud: `vec2 q=vP*.0045+uT*.0012; float n=fbm2(q*1.6), m=fbm2(q*4.+n*2.4-uT*.003), k=fbm2(q*4.+n*2.4+uSunDir.xz*.13-uT*.003); vec3 c=mix(vec3(.50,.52,.74),vec3(1.12,1.0,.93),smoothstep(-.16,.2,m-k+.05)); c=mix(c,vec3(1.2,.95,.82),smoothstep(.45,.75,m)*.5); float alpha=smoothstep(.14,.46,m+.1);`,
-  }[kind];
+    cloud: `vec2 q=vP*.0045+uT*.0012; float n=fbm2(q*1.6), m=fbm2(q*4.+n*2.4-uT*.003), k=fbm2(q*4.+n*2.4+uSunDir.xz*.13-uT*.003); vec3 c=mix(vec3(.05,.03,.045),vec3(.42,.17,.13),smoothstep(-.16,.2,m-k+.05)); c=mix(c,vec3(.75,.24,.12),smoothstep(.45,.75,m)*.5); float alpha=smoothstep(.14,.46,m+.1);`,
+  };
+  code.blood = code.water.replace('vec3(.10,.42,.38),vec3(.01,.10,.16)', 'vec3(.20,.012,.014),vec3(.045,.002,.005)').replace('vec3(.5,1.,.85)', 'vec3(.5,.05,.04)').replace('vec3(.92,1.,.98)', 'vec3(.42,.06,.06)').replace('smoothstep(.0,.5,depth)*.62', 'smoothstep(.0,.35,depth)*.95');
   return new THREE.ShaderMaterial({
     transparent: kind !== 'lava', depthWrite: kind === 'lava', fog: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT: time, uD: { value: detail.water }, uB: { value: detail.basalt }, uH: { value: heights ?? NO_HEIGHTS }, uSunDir: K.world.uSunDir, uSunCol: K.world.uSunCol, uEnv: K.world.uEnv },
@@ -33,7 +35,7 @@ function liquidMaterial(kind, y, heights) {
     fragmentShader: `uniform float uT; uniform sampler2D uD,uB,uH,uEnv; uniform vec3 uSunDir,uSunCol; varying vec2 vP; varying vec3 vW; varying float dist;
       #include <fog_pars_fragment>
       ${GLSL_NOISE} ${K.ENV}
-      void main(){ float depth=${y.toFixed(2)}-texture2D(uH,vP/${SIZE.toFixed(1)}+.5).r; ${code} gl_FragColor=vec4(c,alpha);
+      void main(){ float depth=${y.toFixed(2)}-texture2D(uH,vP/${SIZE.toFixed(1)}+.5).r; ${code[kind]} gl_FragColor=vec4(c,alpha);
       ${OUTPUT}
       #include <fog_fragment>
       }`,
@@ -139,21 +141,18 @@ function dragon(color, belly, glow, wing) {
   return g;
 }
 
-const WARD = bake([
-  part(cyl(2.3, 2.7, 0.5, 8), '#5a5f73', [0, 0.2, 0], [0, 0, 0], 1, { top: '#8d93ab' }), part(cyl(1.5, 1.8, 0.5, 8), '#6b7088', [0, 0.65, 0]),
-  part(cyl(0.7, 1.05, 1.5, 6), '#565b70', [0, 1.6, 0], [0, 0, 0], 1, { top: '#9aa0ba' }), part(cyl(1.1, 0.7, 0.35, 8), '#8d93ab', [0, 2.5, 0]),
-  ...[0, 1, 2, 3].map(i => part(cone(0.28, 2.4, 4), '#7c829c', [Math.cos(i * TAU / 4 + 0.78) * 2, 1.4, Math.sin(i * TAU / 4 + 0.78) * 2])),
+// A nail: iron driven through a heart into the land. Break the heart and the god can come down.
+const NAIL = bake([
+  sculpt([[[0, 0.1, 0], [2.3, 0.55, 2.1]], [[1, 0.2, 0.6], [2.4, 0, 1.5], 0.5, 0.16], [[1.1, 0.2, -0.7], [2.2, 0, -1.7], 0.45, 0.15], [[0, 0.3, 1], [0.3, 0, 2.7], 0.5, 0.16], [[0, 0.4, 0], [0, 2.2, 0], 0.9, 0.45]], '#3e1212', '#7c2622', { blend: 0.4, step: 0.13 }),
+  part(cone(0.46, 8.4, 6), IRON, [0, 3.6, 0], [Math.PI, 0, 0], 1, { top: '#6a5f60' }), part(cyl(1.05, 0.72, 0.42, 8), IRON, [0, 7.9, 0], [0, 0, 0.05], 1, { top: '#7a6e6e' }), part(cyl(1.0, 1.05, 0.12, 8), '#5a1a16', [0, 8.14, 0], [0, 0, 0.05]),
+  ...[0, 1, 2, 3].flatMap(i => { const a = i * TAU / 4 + 0.5; return chain([Math.cos(a) * 0.35, 7.5, Math.sin(a) * 0.35], [Math.cos(a) * 3.2, 0.1, Math.sin(a) * 3.2], 26, 0.17); }),
+  ...[0, 1, 2, 3, 4, 5].map(i => part(cyl(0.05, 0.015, 1.6 + (i % 3) * 0.7, 5), '#7a0c0a', [Math.cos(i) * 0.5, 3, Math.sin(i) * 0.5])),
 ], 4);
-function makeWard(kind) {
-  const g = meshes(WARD), e = ELEMENTS[kind];
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0).scale(1, 1.6, 1), new THREE.MeshStandardMaterial({ color: '#9298ad', emissive: e.color, emissiveIntensity: 0.12, roughness: 0.25, flatShading: true }));
-  crystal.position.y = 4.5; crystal.castShadow = true;
-  const halo = new THREE.Mesh(tor(1.75, 0.05, 6, 40), new THREE.MeshBasicMaterial({ color: e.tint.clone().multiplyScalar(1.6) })); halo.position.y = 4.5;
-  const orbs = [0, 1, 2].slice(0, e.hits).map(() => { const o = makeOrb(kind); o.scale.setScalar(0.3); g.add(o); return o; });
-  const beam = new THREE.Mesh(cyl(0.5, 0.9, 90, 12, true).translate(0, 45, 0), new THREE.MeshBasicMaterial({ color: e.tint, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  beam.position.y = 4; beam.visible = false;
-  g.add(crystal, halo, beam);
-  return { group: g, crystal, halo, orbs, beam };
+const HEART = bake([sculpt([[[-0.18, 0.1, 0], [0.72, 0.86, 0.66]], [[0.42, -0.12, 0.08], [0.56, 0.72, 0.52]], [[0.1, -0.5, 0.05], [0.42, 0.5, 0.4]], [[-0.2, 0.7, 0], [-0.55, 1.35, 0], 0.24, 0.19], [[0.15, 0.75, 0], [0.3, 1.4, -0.1], 0.21, 0.16], [[0.45, 0.45, 0], [0.95, 0.9, 0.1], 0.17, 0.12]], '#7a1614', '#c23a30', { blend: 0.22, step: 0.075, mirror: false }), ...[0, 1, 2, 3, 4].map(i => sculpt([[[Math.cos(i * 1.3) * 0.55, 0.55, Math.sin(i * 1.3) * 0.55], [Math.cos(i * 1.3 + 0.8) * 0.68, -0.1, Math.sin(i * 1.3 + 0.8) * 0.6], 0.055, 0.045], [[Math.cos(i * 1.3 + 0.8) * 0.68, -0.1, Math.sin(i * 1.3 + 0.8) * 0.6], [Math.cos(i * 1.3 + 0.4) * 0.35, -0.75, Math.sin(i * 1.3 + 0.4) * 0.35], 0.045, 0.025]], '#3a0a16', '#5a1a28', { blend: 0.05, step: 0.05, mirror: false }))], 2);
+function makeWard() {
+  const g = meshes(NAIL, { material: FLESH }), material = K.litMaterial({ surface: () => detail.bark, scale: 0.8, local: true, gloss: 1.6, reflect: 0.25, soft: 0.25, key: 'heart' }), heart = meshes(HEART, { material }); heart.position.set(0, 4.5, 0.1); heart.scale.setScalar(1.25);
+  const beam = new THREE.Mesh(cyl(0.4, 1.2, 90, 12, true).translate(0, 45, 0), new THREE.MeshBasicMaterial({ color: '#ff1a1a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 2; beam.visible = false;
+  g.add(heart, beam); return { group: g, heart, material, beam };
 }
 
 // ---------------------------------------------------------------- realm definitions
@@ -172,23 +171,23 @@ const runeTexture = (color, seed) => {
 
 export const REALMS = [
   {
-    name: 'The Sylvan Deep', short: 'Elven forest', line: 'Lantern-lit elven woods in the first light of day', accent: '#7df0b4', seed: 11, turn: 0.6,
-    wards: [FIRE, WATER, WIND], weak: [FIRE], resist: [EARTH], boss: 'The Hollow Stag', orb: '#8dff6a', gravity: 26,
-    sky: { uTop: '#2f6fc0', uMid: '#7cc0dc', uBot: '#ffe3b0', uAur: '#000000', uSun: '#ffe2a4', uDir: new THREE.Vector3(-0.5, 0.36, -0.8), uStars: 0, uSize: 0.045, uCloud: 0.8, uLit: '#fff6e2', uShade: '#8fa8cc', uBase: 1.3 },
-    fog: ['#a9cfc4', 30, 210], hemi: ['#b9dcff', '#5f7a44', 1.75], sun: ['#ffe0a6', 3.6], rim: '#e8ffd0', exposure: 1.0, rock: '#8d8f86',
-    song: { root: 293.7, bpm: 84, voice: 'triangle', level: 0.04, chords: [[-9, -5, -2, 2], [-7, -3, 0, 5], [-4, 0, 3, 7], [-2, 2, 5, 9]], arp: [0, 2, 1, 3, 4, 3, 2, 1], melody: [7, null, null, null, 10, null, 12, null, null, null, 10, null, 7, null, 5, null, 3, null, null, null, 5, null, 7, null, null, null, null, null, 2, null, null, null], drums: ['x.....x.x.......', '....x.......x...', 'x.x.x.x.x.x.x.x.'] },
+    name: 'The Weeping Wood', short: 'Hanging forest', line: 'She made the trees hold them gently', accent: '#c9d27a', seed: 11, turn: 0.6,
+    nails: 3, orb: '#c8e04a', gravity: 26,
+    sky: { uTop: '#0b1013', uMid: '#26332f', uBot: '#8c7448', uAur: '#000000', uSun: '#e8c88a', uDir: new THREE.Vector3(-0.5, 0.3, -0.8), uStars: 0, uSize: 0.07, uCloud: 0.95, uLit: '#8a8468', uShade: '#1a2426', uBase: 1.3 },
+    fog: ['#4a5248', 9, 118], hemi: ['#8fa6a4', '#3a3220', 1.25], sun: ['#e8c48a', 2.7], rim: '#d8e0b0', exposure: 1.5, sat: 0.86, rays: 0.5, rock: '#4c4a42',
+    song: { root: 146.8, bpm: 62, voice: 'triangle', level: 0.045, chords: [[-12, -5, 0, 3], [-11, -4, 1, 3], [-12, -6, 0, 3], [-13, -5, -1, 2]], arp: [0, -1, 2, -1, 3, -1, 1, -1], melody: [12, null, null, null, null, null, 13, null, null, null, 12, null, null, null, null, null, 7, null, null, null, 8, null, 6, null, null, null, null, null, null, null, null, null], drums: ['x.....x.........', '........x.......', '....x.......x...'] },
     base: (x, z) => { const ridge = Math.abs(noise2(x * 0.022 + 5, z * 0.022 + 2) * 2 - 1); return fbm(x * 0.03, z * 0.03) * 6 - 2 - (1 - smooth(0.02, 0.16, ridge)) * 3.6; },
     outer: (x, z, d) => smooth(R, R + 34, d) * (10 + fbm(x * 0.03, z * 0.03) * 16),
-    paint(c, x, z, h, path) { c.set('#4b8f3a').lerp(C('#8fbf4c'), fbm(x * 0.09, z * 0.09)); if (h < -1.1) c.lerp(C('#b0a27a'), 0.85); c.lerp(C('#c9b88e'), (1 - smooth(1.2, 3, path)) * 0.75); },
+    paint(c, x, z, h, path) { c.set('#2c3420').lerp(C('#565434'), fbm(x * 0.09, z * 0.09)); if (h < -1.1) c.lerp(C('#3a1410'), 0.85); c.lerp(C('#5a4a3a'), (1 - smooth(1.2, 3, path)) * 0.8); c.lerp(C('#4a1410'), smooth(0.62, 0.78, noise2(x * 0.11 + 7, z * 0.11)) * 0.7); },
     ground: { surface: () => detail.ground, scale: 0.16, color: 'float gn=vn2(wp.xz*.22); diffuseColor.rgb*=.84+gn*.3;' },
     build: buildForest,
   },
   {
-    name: 'Emberfall', short: 'Lava forge', line: 'Black basalt, rivers of fire and a restless dragon', accent: '#ff8a3c', seed: 23, turn: 1.5,
-    wards: [WATER, EARTH, WIND], weak: [WATER], resist: [FIRE], boss: 'The Cinder Colossus', orb: '#ff5a1f', gravity: 26,
+    name: 'The Slaughter Forge', short: 'The kitchen', line: 'Ask what they sent him to cook', accent: '#ff6a2c', seed: 23, turn: 1.5,
+    nails: 3, orb: '#ff5a1f', gravity: 26,
     sky: { uTop: '#12060c', uMid: '#4a0f12', uBot: '#d8481a', uAur: '#000000', uSun: '#ff9a4a', uDir: new THREE.Vector3(0.6, 0.2, -0.8), uStars: 0.2, uSize: 0.06, uCloud: 0.72, uLit: '#e0603a', uShade: '#2a1220', uBase: 5.1 },
-    fog: ['#6a1f16', 25, 185], hemi: ['#8f93c4', '#7a3a2a', 1.35], sun: ['#ffc79a', 3.3], rim: '#ff8a4a', exposure: 1, rock: '#3a2c30',
-    song: { root: 220, bpm: 96, voice: 'sawtooth', level: 0.02, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -5, 0, 3], [-14, -7, -2, 1]], arp: [0, 0, 2, 0, 3, 0, 2, 1], melody: [0, null, null, null, 1, null, 0, null, -4, null, null, null, -5, null, null, null, 0, null, 3, null, 5, null, 4, null, 1, null, null, null, 0, null, null, null], drums: ['x..x..x.x..x..x.', '....x.......x.xx', '..x...x...x...x.'] },
+    fog: ['#3e100c', 16, 150], hemi: ['#8a7c98', '#6a2a1a', 1.15], sun: ['#ffb488', 3], rim: '#ff7a3a', exposure: 1, sat: 0.95, rock: '#2e2224',
+    song: { root: 110, bpm: 88, voice: 'sawtooth', level: 0.02, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -5, 0, 3], [-14, -7, -2, 1]], arp: [0, 0, 2, 0, 3, 0, 2, 1], melody: [0, null, null, null, 1, null, 0, null, -4, null, null, null, -5, null, null, null, 0, null, 3, null, 5, null, 4, null, 1, null, null, null, 0, null, null, null], drums: ['x..x..x.x..x..x.', '....x.......x.xx', '..x...x...x...x.'] },
     base: (x, z) => { const ridge = Math.abs(noise2(x * 0.026 + 9, z * 0.026 + 4) * 2 - 1); return fbm(x * 0.05, z * 0.05) * 7 - 1.6 - (1 - smooth(0.05, 0.2, ridge)) * 5; },
     outer: (x, z, d) => smooth(R, R + 30, d) * (6 + fbm(x * 0.05, z * 0.05) * 34),
     paint(c, x, z, h, path) { c.set('#28242c').lerp(C('#4c444c'), fbm(x * 0.12, z * 0.12)); c.lerp(C('#7c6f70'), (1 - smooth(1.2, 3, path)) * 0.7); },
@@ -199,43 +198,45 @@ export const REALMS = [
     build: buildLava,
   },
   {
-    name: 'Neon Arcana', short: 'Cyberpunk city', line: 'A rain-soaked city that runs on spells and chrome', accent: '#ff4fd0', seed: 37, turn: 0.4,
-    wards: [EARTH, GRAVITY, FIRE], weak: [EARTH], resist: [WIND], boss: 'Warden Zero', orb: '#ff3fb4', gravity: 24,
-    sky: { uTop: '#07051a', uMid: '#24104a', uBot: '#a02a86', uAur: '#1c1468', uSun: '#ff6ad0', uDir: new THREE.Vector3(0.1, 0.26, -1), uStars: 0.3, uSize: 0.2, uCloud: 0.55, uLit: '#c23fa0', uShade: '#1c1444', uBase: 9.4 },
-    fog: ['#3a1658', 25, 190], hemi: ['#a99aff', '#5a2a78', 1.5], sun: ['#ffb4ee', 2.4], rim: '#4ff0ff', exposure: 1.05,
-    song: { root: 261.6, bpm: 108, voice: 'sawtooth', level: 0.024, chords: [[-12, -5, 0, 3], [-16, -9, -4, 0], [-9, -2, 3, 7], [-14, -7, -2, 2]], arp: [0, 3, 2, 3, 4, 3, 2, 3, 1, 3, 2, 3, 5, 3, 4, 3], melody: [12, null, 10, null, 7, null, null, null, 3, null, 5, null, 7, null, null, null, 8, null, 7, null, 3, null, null, null, 2, null, null, null, null, null, null, null], drums: ['x...x...x...x...', '....x.......x...', '..x...x...x...xx'] },
+    name: 'Carrion City', short: 'Nine million wishes', line: 'It could not learn to say no', accent: '#ff3a4a', seed: 37, turn: 0.4,
+    nails: 3, orb: '#ff2038', gravity: 24,
+    sky: { uTop: '#040306', uMid: '#1a0a12', uBot: '#7a1a1c', uAur: '#2a0408', uSun: '#ff4a3a', uDir: new THREE.Vector3(0.1, 0.26, -1), uStars: 0, uSize: 0.2, uCloud: 0.85, uLit: '#8a2a2a', uShade: '#120a12', uBase: 9.4 },
+    fog: ['#260c12', 14, 140], hemi: ['#a8a4b8', '#5a2020', 1.3], sun: ['#ffb0a0', 2.2], rim: '#ff5a5a', exposure: 1.05, sat: 0.92,
+    song: { root: 130.8, bpm: 100, voice: 'sawtooth', level: 0.024, chords: [[-12, -5, 0, 3], [-16, -9, -4, 0], [-9, -2, 3, 7], [-14, -7, -2, 2]], arp: [0, 3, 2, 3, 4, 3, 2, 3, 1, 3, 2, 3, 5, 3, 4, 3], melody: [12, null, 10, null, 7, null, null, null, 3, null, 5, null, 7, null, null, null, 8, null, 7, null, 3, null, null, null, 2, null, null, null, null, null, null, null], drums: ['x...x...x...x...', '....x.......x...', '..x...x...x...xx'] },
     base: () => 0, outer: () => 0, flat: true,
-    paint(c, x, z, h, path) { c.set('#1a1830').lerp(C('#2c2850'), noise2(x * 0.4, z * 0.4)); c.lerp(C('#4a4478'), (1 - smooth(2, 2.6, path)) * 0.6); },
+    paint(c, x, z, h, path) { c.set('#141216').lerp(C('#28222a'), noise2(x * 0.4, z * 0.4)); c.lerp(C('#463c42'), (1 - smooth(2, 2.6, path)) * 0.6); c.lerp(C('#3a0a0c'), smooth(0.66, 0.8, noise2(x * 0.13, z * 0.13 + 4)) * 0.8); },
     ground: {
       surface: () => detail.metal, scale: 0.09, bump: 0.35, grain: 0.7, reflect: 1.1,
       color: 'float wet=smoothstep(.40,.56,fbm2(wp.xz*.16)); dOff*=1.-wet*.85; diffuseColor.rgb*=mix(.9+.3*step(.5,fract(wp.x*.5))*step(.5,fract(wp.z*.5)),.35,wet);',
-      glow: `vec2 gq=abs(fract(wp.xz/12.+.5)-.5)*12.; float gd=min(gq.x,gq.y); vec3 gc=mix(vec3(.05,.9,1.),vec3(1.,.12,.75),step(.5,vn2(floor(wp.xz/36.)*3.7)));
+      glow: `vec2 gq=abs(fract(wp.xz/12.+.5)-.5)*12.; float gd=min(gq.x,gq.y); vec3 gc=mix(vec3(1.,.10,.08),vec3(.75,.62,.55),step(.5,vn2(floor(wp.xz/36.)*3.7)));
         float pulse=pow(.5+.5*sin((gq.x<gq.y?wp.z:wp.x)*.35-uTime*4.),8.); totalEmissiveRadiance+=gc*(smoothstep(.10,.03,gd)*(.9+pulse*3.)+exp(-gd*1.3)*.10);
-        float rf=fbm2(vec2(wp.x*.5+sin(wp.z*2.+uTime)*.08,wp.z*.06)); totalEmissiveRadiance+=wet*mix(vec3(.05,.35,.6),vec3(.7,.06,.5),smoothstep(.3,.6,rf))*smoothstep(.35,.65,rf)*.5;`,
+        float rf=fbm2(vec2(wp.x*.5+sin(wp.z*2.+uTime)*.08,wp.z*.06)); totalEmissiveRadiance+=wet*mix(vec3(.30,.05,.05),vec3(.6,.05,.08),smoothstep(.3,.6,rf))*smoothstep(.35,.65,rf)*.5;`,
     },
     build: buildCity,
   },
   {
-    name: 'The Halcyon Isles', short: 'Sky temple', line: 'Marble ruins adrift above a sea of dawn clouds', accent: '#ffd98a', seed: 53, turn: 0.9,
-    wards: [WIND, GRAVITY, WATER, EARTH, FIRE], weak: [GRAVITY, FIRE], resist: [WIND], boss: 'The Blind Seraph', orb: '#ffd24a', gravity: 14,
-    sky: { uTop: '#2a6fd0', uMid: '#7cbcf0', uBot: '#ffd9bc', uAur: '#000000', uSun: '#fff0c8', uDir: new THREE.Vector3(0.5, 0.36, -0.75), uStars: 0, uSize: 0.045, uCloud: 0.9, uLit: '#fffaf0', uShade: '#94a6d6', uBase: 3.7 },
-    fog: ['#cfd8ea', 70, 380], hemi: ['#c8dcff', '#b59a84', 1.7], sun: ['#ffe8bc', 3.7], rim: '#fff2d8', exposure: 0.95, rock: '#a8988e',
-    song: { root: 349.2, bpm: 92, voice: 'sine', level: 0.06, chords: [[-12, -5, 0, 4], [-10, -3, 2, 6], [-15, -8, -3, 0], [-8, -5, -1, 4]], arp: [0, 1, 2, 3, 4, 5, 4, 3], melody: [7, null, null, null, 11, null, 9, null, 7, null, null, null, 4, null, 6, null, 7, null, null, null, 2, null, null, null, 4, null, null, null, null, null, null, null], drums: ['x.......x..x....', '....x.......x...', 'x.x.x.x.x.x.x.x.'] },
+    name: 'The Drowned Heaven', short: 'The open eye', line: 'They nailed its eye open', accent: '#ffb45a', seed: 53, turn: 0.9,
+    nails: 4, orb: '#ffb02a', gravity: 14,
+    sky: { uTop: '#120c12', uMid: '#4a2220', uBot: '#e08a4a', uAur: '#000000', uSun: '#ffc27a', uDir: new THREE.Vector3(0.5, 0.3, -0.75), uStars: 0, uSize: 0.09, uCloud: 1, uLit: '#c87a52', uShade: '#2a1a22', uBase: 3.7 },
+    fog: ['#6a3a2c', 34, 290], hemi: ['#a89aa8', '#6a4438', 1.35], sun: ['#ffc08a', 3.3], rim: '#ffcf9a', exposure: 0.98, sat: 0.9, rays: 0.55, rock: '#5a4a46',
+    song: { root: 174.6, bpm: 58, voice: 'sine', level: 0.06, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -6, -1, 3], [-16, -9, -4, 0]], arp: [0, -1, -1, 2, -1, 3, -1, -1], melody: [12, null, null, null, 11, null, null, null, 8, null, null, null, 7, null, null, null, 12, null, null, null, 15, null, 14, null, 11, null, null, null, null, null, null, null], drums: ['x.......x.......', '............x...', 'x...x...x...x...'] },
     base: (x, z) => fbm(x * 0.035, z * 0.035) * 7 - 2.4,
     outer: (x, z, d) => -smooth(R + 1, R + 9, d + fbm(x * 0.1, z * 0.1) * 5) * 46,
-    paint(c, x, z, h, path) { c.set('#5fa84e').lerp(C('#a6cc5c'), fbm(x * 0.08, z * 0.08)); if (h < -5) c.set('#a08a86'); c.lerp(C('#cbbb9f'), 1 - smooth(1.6, 2.8, path)); },
+    paint(c, x, z, h, path) { c.set('#4e4630').lerp(C('#7a6a44'), fbm(x * 0.08, z * 0.08)); if (h < -5) c.set('#4a3a38'); c.lerp(C('#8a7a68'), 1 - smooth(1.6, 2.8, path)); c.lerp(C('#4a1612'), smooth(0.64, 0.78, noise2(x * 0.1 + 3, z * 0.1)) * 0.75); },
     ground: { surface: () => detail.ground, scale: 0.16, color: 'float gn=vn2(wp.xz*.2); diffuseColor.rgb*=.86+gn*.28;' },
     build: buildSky,
   },
-];
+].map((r, i) => ({ ...r, boss: LANDS[i].name }));
+// A sac of something that should not be pressed.
+const SAC = bake([sculpt([[[0, -0.05, 0], [0.86, 0.9, 0.84]], [[0.4, 0.4, 0.2], [0.42, 0.45, 0.42]], [[-0.45, 0.15, -0.3], [0.45, 0.5, 0.45]], [[0.2, -0.3, -0.4], [0.5, 0.45, 0.45]]], '#5a1c18', '#b0524a', { blend: 0.2, step: 0.09, mirror: false }), ...[0, 1, 2, 3, 4, 5, 6].map(i => part(ico(0.14, 1), '#ff7a2a', [Math.cos(i * 2.4) * 0.76, (i - 3) * 0.2, Math.sin(i * 2.4) * 0.76], [0, 0, 0], 1, { glow: 1.6 }))]);
 const _colors = {};
 const C = hex => _colors[hex] ??= new THREE.Color(hex);
 
 export function buildRealm(index) {
   const def = REALMS[index], group = new THREE.Group(), rng = K.seeded(def.seed), colliders = [];
-  const wards = def.wards.map((kind, i) => {
-    const a = def.turn + i / def.wards.length * TAU, r = 41 + rng() * 6;
-    return { kind, x: Math.round(Math.cos(a) * r), z: Math.round(Math.sin(a) * r), charge: 0, awake: false, guarded: false };
+  const wards = Array.from({ length: def.nails }, (_, i) => {
+    const a = def.turn + i / def.nails * TAU, r = 41 + rng() * 6;
+    return { x: Math.round(Math.cos(a) * r), z: Math.round(Math.sin(a) * r), charge: 0, hp: 130, awake: false, guarded: false };
   });
   const pathDistance = (x, z) => {
     let d = Math.hypot(x, z) - 7;
@@ -284,24 +285,25 @@ export function buildRealm(index) {
   };
   const block = (list, radius, height) => list.forEach(s => { if (Math.hypot(s.x, s.z) < R + 4) colliders.push({ x: s.x, z: s.z, r: radius * s.s, top: s.y + height * s.s }); });
   for (const w of wards) {
-    w.y = h(w.x, w.z); Object.assign(w, makeWard(w.kind)); w.group.position.set(w.x, w.y, w.z); group.add(w.group);
+    w.y = h(w.x, w.z); Object.assign(w, makeWard()); w.group.rotation.set(Math.sin(w.x) * 0.09, w.x, Math.cos(w.z) * 0.09); w.group.position.set(w.x, w.y, w.z); group.add(w.group);
     colliders.push({ x: w.x, z: w.z, r: 1.7, top: w.y + 2.6, ward: true });
   }
   const realm = { index, def, group, h, wards, colliders, heightMap, ground: (x, z) => { const i = Math.round((z + SIZE / 2) / cell) * n + Math.round((x + SIZE / 2) / cell); return new THREE.Color().fromArray(colors, i * 3); }, liquidY: -99, ticks: [], propModel: null };
   def.build({ realm, group, rng, h, spots, block, colliders, pathDistance, wards });
+  // The dead. Some stand at the paths, some hang, most lie.
+  const [stakes, crosses, piles] = [[20, 7, 46], [15, 9, 60], [7, 10, 34], [10, 17, 40]][index], opt = { path: 2.6, minY: realm.liquidY + 0.4 };
+  scatter(group, CORPSES.staked(), blocked(block, spots(stakes, 10, R - 2, 1.6, opt), 0.2, 4), { material: FLESH }); scatter(group, CORPSES.cross(), blocked(block, spots(crosses, 12, R - 2, 2, opt).map(s => ({ ...s, ry: Math.atan2(-s.x, -s.z) })), 0.25, 5), { material: FLESH }); scatter(group, CORPSES.pile(), spots(piles, 8, R, 0.6, { ...opt, path: 1.9 }), { material: FLESH, shadow: false });
   // Loose objects: spells push them, pull them and set them off.
-  realm.props = spots(13, 14, R - 8, 2, { path: 2, minY: realm.liquidY + 0.3 }).map(s => {
-    const mesh = meshes(realm.propModel, { material: K.MOVING }); group.add(mesh);
+  realm.propModel = SAC;
+  realm.props = spots(14, 14, R - 8, 2, { path: 2, minY: realm.liquidY + 0.3 }).map(s => {
+    const mesh = meshes(realm.propModel, { material: FLESH }); group.add(mesh);
     return { mesh, p: new THREE.Vector3(s.x, s.y + 0.9, s.z), v: new THREE.Vector3(), home: s, spin: new THREE.Vector3(), fuse: 0, dead: 0 };
   });
   realm.tick = dt => {
     for (const f of realm.ticks) f(dt);
     for (const w of wards) {
-      w.crystal.rotation.y += dt * (w.awake ? 1.6 : 0.4); w.crystal.position.y = 4.5 + Math.sin(time.value * 1.5 + w.x) * 0.15;
-      w.halo.rotation.set(1.57 + Math.sin(time.value * 0.8) * 0.25, 0, 0);
-      w.orbs.forEach((o, i) => { const a = time.value * 1.4 + i / w.orbs.length * TAU, lit = i < w.charge || w.awake; o.position.set(Math.cos(a) * 1.75, 4.5, Math.sin(a) * 1.75); o.scale.setScalar(K.damp(o.scale.x, lit ? 0.42 : 0.2, 6, dt)); o.userData.spin(dt); });
-      w.crystal.material.emissiveIntensity = K.damp(w.crystal.material.emissiveIntensity, w.awake ? 2.4 : 0.12 + w.charge * 0.35, 4, dt);
-      w.beam.visible = w.awake; w.beam.material.opacity = K.damp(w.beam.material.opacity, w.awake ? 0.34 : 0, 2, dt);
+const hurt = 1 - w.hp / 130, t = time.value * (1.1 + hurt * 1.6), beat = Math.exp(-((t % 1) * 9)) + 0.6 * Math.exp(-(((t + 0.78) % 1) * 9)); w.heart.visible = !w.awake; w.heart.scale.setScalar(1.25 + beat * 0.16 + (w.jolt = K.damp(w.jolt ?? 0, 0, 7, dt)) * 0.3); w.material.emissive.setRGB(0.22 + beat * 0.5 + w.jolt + hurt * 0.3, 0.01, 0.01);
+      w.beam.visible = w.awake; w.beam.material.opacity = K.damp(w.beam.material.opacity, w.awake ? 0.3 : 0, 2, dt); if (w.awake) w.group.rotation.z = K.damp(w.group.rotation.z, 0.5, 1.6, dt);
     }
   };
   return realm;
@@ -309,60 +311,60 @@ export function buildRealm(index) {
 
 // ---------------------------------------------------------------- 1. elven forest
 function buildForest({ realm, group, rng, h, spots, block, colliders }) {
-  realm.liquidY = -1.35; group.add(liquid('water', -1.35, 260, realm.heightMap));
+  realm.liquidY = -1.35; group.add(liquid('blood', -1.35, 260, realm.heightMap));
   const tree = (seed, tall, leaf, leafTop, dense = 1) => {
     const parts = [], tw = v => { const k = v.y / tall + 0.5; v.x += Math.sin(k * 3 + seed) * 0.7; v.z += Math.cos(k * 2.4 + seed) * 0.6; const a = Math.atan2(v.z, v.x), f = 1 + Math.max(0, 0.18 - k) * 7 * (0.75 + 0.35 * Math.cos(a * 5 + seed)); v.x *= f; v.z *= f; };
-    parts.push(part(bend(new THREE.CylinderGeometry(0.26, 0.8, tall, 14, 12), tw), '#6a5444', [0, tall / 2 - 0.6, 0], [0, 0, 0], 1, { top: '#8d7560' }));
+    parts.push(part(bend(new THREE.CylinderGeometry(0.26, 0.8, tall, 14, 12), tw), '#2e2622', [0, tall / 2 - 0.6, 0], [0, 0, 0], 1, { top: '#5a4c42' }));
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4 + seed, r = i ? 2 + (i % 3) * 0.95 : 0, y = tall - 1.7 + (i % 4) * 1.25 + (i ? 0 : 2.6);
       parts.push(leaves([Math.cos(a) * r, y, Math.sin(a) * r], 2.5 - (i % 3) * 0.3, Math.round(18 * dense), leaf, leafTop, seed * 31 + i));
-      if (i && i < 6 && dense === 1) parts.push(part(bend(new THREE.CylinderGeometry(0.06, 0.19, 3.6, 7, 3), v => { v.x += (v.y / 3.6) ** 2 * 0.5; }), '#6a5444', [Math.cos(a) * r * 0.5, y - 1.5, Math.sin(a) * r * 0.5], [Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75]));
+      if (i && i < 6 && dense === 1) parts.push(part(bend(new THREE.CylinderGeometry(0.06, 0.19, 3.6, 7, 3), v => { v.x += (v.y / 3.6) ** 2 * 0.5; }), '#2e2622', [Math.cos(a) * r * 0.5, y - 1.5, Math.sin(a) * r * 0.5], [Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75]));
     }
-    if (dense === 1) for (let i = 0; i < 3; i++) {
+    if (dense === 1 && seed % 2) for (let i = 0; i < 2; i++) {
       const a = i * 2.1 + seed, x = Math.cos(a) * 2.6, z = Math.sin(a) * 2.6;
-      parts.push(part(cyl(0.02, 0.02, 2.6, 3), '#4c4036', [x, tall - 3.7, z]), part(ico(0.2, 1), i % 2 ? '#ffd27a' : '#7affd0', [x, tall - 5.1, z], [0, 0, 0], [1, 1.5, 1], { glow: 2.6 }));
+      parts.push(part(cyl(0.02, 0.02, 2.6, 3), '#4c4036', [x, tall - 3.7, z]), part(ico(0.12, 1), '#ff4a1a', [x, tall - 5.1, z], [0, 0, 0], [1, 1.5, 1], { glow: 1.8 }));
     }
     return bake(parts, seed);
   };
   const near = spots(58, 15, R, 3.4), far = spots(130, R + 2, 116, 2.6, { path: 0 }); block(near, 1.05, 12);
-  const kinds = [[1, 13, '#3f7d2c', '#a6d850'], [2, 16, '#2c6b3c', '#7cc66a'], [3, 12, '#b5702a', '#ffd968']], kind = i => (_, k) => (k % 6 === 5 ? 2 : k % 2) === i;
+  const kinds = [[1, 13, '#161e14', '#4e5a34'], [2, 16, '#1a1c16', '#5a5c3e'], [3, 12, '#3e0c0c', '#a83224']], kind = i => (_, k) => (k % 6 === 5 ? 2 : k % 2) === i;
   kinds.forEach(([seed, tall, low, high], i) => {
     scatter(group, tree(seed, tall, low, high), near.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.05 })), { material: K.BARK });
     scatter(group, tree(seed, tall, low, high, 0.55), far.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.45 })), { material: K.BARK, shadow: false });
   });
 
-  // Elven arches over the paths, with carved leaf tips.
+  // The hanged. She made the trees hold them gently.
+  const held = near.flatMap((s, i) => [0, 1, 2].slice(0, 1 + i % 2).map(k => { const a = i * 1.7 + k * 2.2, q = 1.9 + (k % 2) * 0.7, x = s.x + Math.cos(a) * q, z = s.z + Math.sin(a) * q; return { x, z, y: h(x, z) + 3.4 + ((i * 3 + k) % 5) * 0.55, ry: a, s: 0.95 + (i % 4) * 0.06 }; })); scatter(group, CORPSES.hanged(), held, { material: K.litMaterial({ surface: () => detail.bark, scale: 0.6, gloss: 0.5, sway: 0.03, key: 'hanged' }) });
+
+  // Gates of bone over the paths.
   const arch = bake([
-    ...[-1, 1].flatMap(s => [part(cyl(0.34, 0.55, 6, 8), '#cfd6d2', [s * 3.4, 3, 0], [0, 0, 0], 1, { top: '#f4f6ee' }), part(cyl(0.8, 0.95, 0.6, 8), '#a9b5b0', [s * 3.4, 0.2, 0]), part(tor(3.6, 0.24, 6, 12, 1.15), '#eef2ea', [s * -0.18, 5.9, 0], [0, s < 0 ? Math.PI : 0, 0]), part(cone(0.3, 1.8, 5), '#e4ead9', [s * 3.8, 7, 0], [0, 0, s * -0.5]), part(ico(0.24, 0), '#ffd98a', [s * 2.5, 4.6, 0], [0, 0, 0], [1, 1.5, 1], { glow: 3 })]),
-    part(cone(0.35, 2.2, 5), '#f4f6ee', [0, 10, 0]), part(ico(0.38, 0), '#7affc8', [0, 8.2, 0], [0, 0, 0], [1, 1.6, 1], { glow: 3 }),
+    ...[-1, 1].flatMap(s => [part(cyl(0.34, 0.55, 6, 8), '#8a7c64', [s * 3.4, 3, 0], [0, 0, 0], 1, { top: '#cfc0a0' }), part(cyl(0.8, 0.95, 0.6, 8), '#3a302a', [s * 3.4, 0.2, 0]), part(tor(3.6, 0.24, 6, 12, 1.15), '#a89878', [s * -0.18, 5.9, 0], [0, s < 0 ? Math.PI : 0, 0]), part(cone(0.3, 1.8, 5), '#b8a888', [s * 3.8, 7, 0], [0, 0, s * -0.5]), part(ico(0.24, 0), '#ff3a14', [s * 2.5, 4.6, 0], [0, 0, 0], [1, 1.5, 1], { glow: 1.8 })]),
+    part(cone(0.35, 2.2, 5), '#cfc0a0', [0, 10, 0]), part(ico(0.38, 0), '#ff2a14', [0, 8.2, 0], [0, 0, 0], [1, 1.6, 1], { glow: 1.8 }),
   ], 8);
   const arches = realm.wards.flatMap(w => [0.33, 0.72].map(t => ({ x: w.x * t - Math.sin(t * 9) * 1.5, z: w.z * t, y: h(w.x * t, w.z * t) - 0.1, ry: Math.atan2(w.x, w.z) })));
-  scatter(group, arch, arches, { material: K.MARBLE });
+  scatter(group, arch, arches, { material: K.BARK });
   for (const a of arches) for (const s of [-1, 1]) colliders.push({ x: a.x + Math.cos(a.ry) * 3.4 * s, z: a.z - Math.sin(a.ry) * 3.4 * s, r: 0.6, top: a.y + 7 });
 
-  const mushroom = (cap, glow) => bake([
-    part(cyl(0.14, 0.24, 1.2, 6), '#d9d2c2', [0, 0.6, 0]), part(new THREE.SphereGeometry(0.85, 9, 4, 0, TAU, 0, 1.45), cap, [0, 1.05, 0], [0, 0, 0], [1, 0.8, 1], { glow }),
-    part(cyl(0.09, 0.14, 0.6, 5), '#d9d2c2', [0.7, 0.3, 0.3]), part(new THREE.SphereGeometry(0.42, 8, 3, 0, TAU, 0, 1.45), cap, [0.7, 0.55, 0.3], [0, 0, 0], 1, { glow }),
-  ]);
-  const caps = spots(120, 9, R + 10, 0, { path: 2.2, minY: -1.2, keep: false });
-  ['#2ff0c0', '#5aa8ff', '#e06aff'].forEach((c, i) => scatter(group, mushroom(c, 1.1), caps.filter((_, k) => k % 3 === i).map(s => ({ ...s, s: s.s * (0.5 + rng() * 0.8) })), { shadow: false }));
+// Hands of those who were buried in a hurry.
+  const reaching = (bend, spread) => bake([sculpt([[[0, -0.3, 0], [bend * 0.3, 0.75, 0], 0.13, 0.085], [[bend * 0.3, 0.75, 0], [bend * 0.42, 1, 0.04], 0.1, 0.12], ...[-1.5, -0.5, 0.5, 1.5].flatMap((k, n) => { const a = [bend * 0.42 + k * 0.065, 1.06, 0.05], b = [bend * 0.42 + k * 0.1 * spread, 1.3 - Math.abs(k) * 0.03, 0.1 + (n % 2) * 0.06], c = [b[0] + k * 0.02, b[1] + 0.1, b[2] + 0.17]; return [[a, b, 0.042, 0.034], [b, c, 0.034, 0.018]]; }), [[bend * 0.42 - 0.1, 0.95, 0.05], [bend * 0.42 - 0.26, 1.12, 0.16], 0.045, 0.024]], '#4a3e34', '#94806a', { blend: 0.06, step: 0.068, mirror: false }), part(cyl(0.34, 0.5, 0.16, 9), '#2a2018', [0, 0.02, 0])], 3);
+  const graves = spots(70, 9, R - 4, 0, { path: 2.2, minY: -1.2, keep: false });
+  [[0.3, 1.2], [-0.5, 1.7], [0.8, 0.9]].forEach((o, i) => scatter(group, reaching(...o), graves.filter((_, k) => k % 3 === i).map(s => ({ ...s, s: s.s * (0.8 + rng() * 0.55) })), { material: FLESH, shadow: false }));
   grass(realm, group, spots(21000, 3, R + 6, 0, { path: 1.3, minY: -1.0, keep: false }), rng);
-  flowers(realm, group, spots(900, 5, R, 0, { path: 1.6, minY: -0.8, keep: false }), ['#ffffff', '#ffd24a', '#8ab4ff', '#ff9ac0']);
-  scatter(group, bake([part(lumpy(ico(1, 1), 0.35), '#7c7d74', [0, 0.2, 0], [0, 0, 0], [1.2, 0.8, 1], { top: '#a9b48a' })]), blocked(block, spots(26, 12, R, 1.6), 1.1, 0.9));
+  flowers(realm, group, spots(380, 5, R, 0, { path: 1.6, minY: -0.8, keep: false }), ['#7a0c10', '#4a0a0e', '#b8a888', '#8a1a14']);
+  scatter(group, bake([part(lumpy(ico(1, 1), 0.35), '#3a3834', [0, 0.2, 0], [0, 0, 0], [1.2, 0.8, 1], { top: '#6a665a' })]), blocked(block, spots(26, 12, R, 1.6), 1.1, 0.9));
 
   // The world tree, with an elven city lit in its bark.
-  const world = [part(bend(new THREE.CylinderGeometry(9, 17, 110, 14, 12), v => { const a = Math.atan2(v.z, v.x), f = 1 + Math.sin(a * 5 + v.y * 0.06) * 0.14 + Math.max(0, -v.y - 25) * 0.014; v.x *= f; v.z *= f; }), '#5a5148', [0, 50, 0], [0, 0, 0], 1, { top: '#9a9484' })];
-  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 10 + (i % 5) * 9; world.push(leaves([Math.cos(a) * r, 100 + (i % 6) * 7, Math.sin(a) * r], 18, 60, '#3c7a3a', '#b4dc70', i + 90, 0.6)); }
-  for (let i = 0; i < 90; i++) { const a = i * 0.61, y = 14 + i * 0.75; world.push(part(box(0.8, 1.5, 0.8), i % 4 ? '#ffd58a' : '#8affdc', [Math.cos(a) * (15.6 - y * 0.05), y, Math.sin(a) * (15.6 - y * 0.05)], [0, -a, 0], 1, { glow: 2.2 })); }
+  const world = [part(bend(new THREE.CylinderGeometry(9, 17, 110, 14, 12), v => { const a = Math.atan2(v.z, v.x), f = 1 + Math.sin(a * 5 + v.y * 0.06) * 0.14 + Math.max(0, -v.y - 25) * 0.014; v.x *= f; v.z *= f; }), '#2a2622', [0, 50, 0], [0, 0, 0], 1, { top: '#4a443c' })];
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 10 + (i % 5) * 9; world.push(leaves([Math.cos(a) * r, 100 + (i % 6) * 7, Math.sin(a) * r], 18, 60, '#141a14', '#3e4430', i + 90, 0.6)); }
+  for (let i = 0; i < 90; i++) { const a = i * 0.61, y = 14 + i * 0.75; world.push(part(box(0.8, 1.5, 0.8), i % 4 ? '#8a2410' : '#c01810', [Math.cos(a) * (15.6 - y * 0.05), y, Math.sin(a) * (15.6 - y * 0.05)], [0, -a, 0], 1, { glow: 1.3 })); }
   const giant = meshes(bake(world, 9), { shadow: false, material: K.BARK }); giant.position.set(-58, 0, -128); group.add(giant);
 
-  group.add(motes({ count: 260, color: '#c8ff7a', size: 0.42, wander: 2.4, blink: 1, vel: [0.2, 0.05, 0.1] }), motes({ count: 260, color: '#5affd8', size: 0.2, wander: 1, blink: 0.5, vel: [0.1, 0.35, 0] }));
-  realm.propModel = bake([part(lumpy(ico(0.95, 2), 0.12), '#c96a8a', [0, 0, 0], [0, 0, 0], [1, 0.9, 1], { top: '#ffb8c8' }), ...[0, 1, 2, 3, 4, 5].map(i => part(ico(0.17, 0), '#ffe08a', [Math.cos(i * 1.05) * 0.82, Math.sin(i * 2.7) * 0.4, Math.sin(i * 1.05) * 0.82], [0, 0, 0], 1, { glow: 1.6 }))]);
+  group.add(motes({ count: 150, color: '#d8b04a', size: 0.2, wander: 2.4, blink: 1, vel: [0.2, 0.05, 0.1] }), motes({ count: 240, color: '#8a8a78', size: 0.13, wander: 1, blink: 0.5, vel: [0.1, 0.35, 0] }));
 }
 const blocked = (block, list, r, top) => { block(list, r, top); return list; };
 // Grass takes its colour from the ground below it. It is cut into tiles, and only tiles near the player are drawn.
 function grass(realm, group, list, rng) {
-  const blade = (x, z, r, hh, w = 0.085) => part(bend(new THREE.PlaneGeometry(w, hh, 1, 2).translate(0, hh / 2, 0), v => { const k = Math.max(0, v.y / hh); v.x *= 1 - k ** 1.6 * 0.96; v.z += k * k * 0.3; }), '#b9c2a4', [x, 0, z], [0, r, 0], 1, { top: '#fbffc4', jitter: 0.06 });
+  const blade = (x, z, r, hh, w = 0.085) => part(bend(new THREE.PlaneGeometry(w, hh, 1, 2).translate(0, hh / 2, 0), v => { const k = Math.max(0, v.y / hh); v.x *= 1 - k ** 1.6 * 0.96; v.z += k * k * 0.3; }), '#a8a288', [x, 0, z], [0, r, 0], 1, { top: '#d8c89a', jitter: 0.06 });
   const tuft = bake([blade(0, 0, 0, 0.8), blade(0.17, 0.1, 1.3, 0.62), blade(-0.15, 0.13, 2.5, 0.7), blade(0.04, -0.18, 3.7, 0.55), blade(-0.12, -0.12, 5, 0.66)]);
   const normal = tuft.solid.attributes.normal; for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, 1, 0);   // blades take their light from the sky, not from their thin faces
   const tiles = new Map(), T = 16;
@@ -372,7 +374,7 @@ function grass(realm, group, list, rng) {
 }
 function flowers(realm, group, list, colors) {
   colors.forEach((c, i) => {
-    const petals = [0, 1, 2, 3, 4].map(k => part(bend(new THREE.CircleGeometry(0.09, 7).rotateX(-1.35).translate(0, 0, 0.1), v => { v.y += v.z * 0.35; }), c, [0, 0.56, 0], [0, k * TAU / 5, 0], 1, { jitter: 0 })), model = bake([part(cyl(0.012, 0.018, 0.56, 4), '#5d9440', [0, 0.28, 0]), ...petals, part(ico(0.04, 1), '#ffcf3a', [0, 0.58, 0], [0, 0, 0], 1, { jitter: 0 })]);
+    const petals = [0, 1, 2, 3, 4].map(k => part(bend(new THREE.CircleGeometry(0.09, 7).rotateX(-1.35).translate(0, 0, 0.1), v => { v.y += v.z * 0.35; }), c, [0, 0.56, 0], [0, k * TAU / 5, 0], 1, { jitter: 0 })), model = bake([part(cyl(0.012, 0.018, 0.56, 4), '#3a3620', [0, 0.28, 0]), ...petals, part(ico(0.04, 1), '#1a0406', [0, 0.58, 0], [0, 0, 0], 1, { jitter: 0 })]);
     const N = model.solid.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); scatter(group, model, list.filter((_, k) => k % colors.length === i).map(s => ({ ...s, s: s.s * 1.15 })), { material: K.GRASS, shadow: false });
   });
 }
@@ -391,6 +393,10 @@ function buildLava({ realm, group, rng, h, spots, block }) {
   const spires = spots(26, 18, R, 3), outer = spots(70, R + 3, 112, 4, { path: 0 });
   block(spires, 1.9, 11); scatter(group, spire, [...spires, ...outer.map(s => ({ ...s, s: s.s * 2.2 }))], { material: K.BASALT });
 
+  // The kitchen: meat on hooks, over the paths.
+  const meat = bake([part(cyl(0.09, 0.12, 8, 6), IRON, [-1.9, 4, 0], [0, 0, 0], 1, { top: '#6a5a58' }), part(cyl(0.09, 0.12, 8, 6), IRON, [1.9, 4, 0], [0, 0, 0], 1, { top: '#6a5a58' }), part(box(4.6, 0.2, 0.2), IRON, [0, 7.8, 0]), ...[-1.25, 0, 1.25].flatMap((x, i) => [...chain([x, 7.7, 0], [x, 5.9 - i * 0.3, 0], 9, 0.13), part(tor(0.22, 0.045, 5, 12, 4.4), IRON, [x, 5.6 - i * 0.3, 0], [0, 0.3, 2.2], 1, { top: '#8a7a78' }), sculpt([[[x, 5.3 - i * 0.3, 0], [x, 4 - i * 0.3, 0.05], 0.3, 0.42], [[x - 0.2, 4 - i * 0.3, 0], [x - 0.24, 3 - i * 0.3, 0.1], 0.2, 0.09], [[x + 0.2, 4 - i * 0.3, 0], [x + 0.26, 2.9 - i * 0.3, 0], 0.2, 0.09]], '#5a1c18', '#b05a4a', { blend: 0.15, step: 0.085, mirror: false }), ...[0, 1, 2, 3].flatMap(k => pair(q => [part(tor(0.38, 0.03, 5, 8, 1.2), BONE, [x, 4.95 - i * 0.3 - k * 0.24, 0.06], [1.4, 0, q < 0 ? 1.8 : 0.1])]))])], 5);
+  scatter(group, meat, blocked(block, spots(15, 12, R - 3, 2.6), 0.4, 7).map(s => ({ ...s, s: 1 })), { material: FLESH });
+
   // Ribs of an old dragon arch over the ground.
   const ribs = []; for (let i = 0; i < 8; i++) { const s = 1 - Math.abs(i - 3) * 0.09; for (const k of [-1, 1]) ribs.push(part(tor(5 * s, 0.32, 5, 10, 2.1), '#b8a288', [k * 0.4, 0.4, i * 2.6], [0, k < 0 ? Math.PI : 0, 0], 1, { top: '#efe0c4' })); ribs.push(part(ico(0.75, 0), '#cbb698', [0, 5.3 * s + 0.2, i * 2.6])); }
   const w0 = realm.wards[0], bones = meshes(bake(ribs, 3)); bones.position.set(w0.x * 0.42, h(w0.x * 0.42, w0.z * 0.42), w0.z * 0.42); bones.rotation.y = Math.atan2(w0.x, w0.z); group.add(bones);
@@ -407,20 +413,19 @@ function buildLava({ realm, group, rng, h, spots, block }) {
   });
   const d = dragon('#3a1218', '#a8431f', '#ffc23a', '#7a2018'); group.add(d); realm.ticks.push(d.userData.tick);
   scatter(group, bake([part(lumpy(ico(1, 1), 0.4), '#241b1f', [0, 0.2, 0], [0, 0, 0], [1.2, 0.8, 1], { top: '#6e5450' })]), spots(170, 9, R + 20, 0, { path: 2, keep: false }).map(s => ({ ...s, s: s.s * (0.25 + rng() * 0.6) })), { material: K.BASALT });
-  const crystal = bake([0, 1, 2, 3].map(i => part(cone(0.24 - i * 0.03, 1.8 - i * 0.3, 5), '#ff4a12', [Math.cos(i * 1.8) * 0.35 * i, 0.7, Math.sin(i * 1.8) * 0.35 * i], [Math.sin(i * 1.8) * 0.4, 0, -Math.cos(i * 1.8) * 0.4], 1, { glow: 1.3, top: '#ffb45a' })));
+  const crystal = bake([0, 1, 2, 3].map(i => part(cone(0.24 - i * 0.03, 1.8 - i * 0.3, 5), '#5a1408', [Math.cos(i * 1.8) * 0.35 * i, 0.7, Math.sin(i * 1.8) * 0.35 * i], [Math.sin(i * 1.8) * 0.4, 0, -Math.cos(i * 1.8) * 0.4], 1, { glow: 0.5, top: '#c84a1a' })));
   scatter(group, crystal, spots(55, 9, R, 0, { path: 2, minY: -0.5, keep: false }));
   group.add(motes({ count: 420, color: '#ff7a2a', size: 0.24, wander: 1.2, blink: 0.6, vel: [0.7, 1.9, 0.2] }), motes({ count: 160, color: '#7a5048', size: 0.4, wander: 1, vel: [1, -0.5, 0.4] }));
-  realm.propModel = bake([part(lumpy(ico(0.95, 1), 0.3), '#33262a', [0, 0, 0], [0, 0, 0], 1, { top: '#6b4e48' }), ...[0, 1, 2, 3, 4, 5, 6].map(i => part(ico(0.27, 0), '#ff6a1c', [Math.cos(i * 2.4) * 0.72, (i - 3) * 0.24, Math.sin(i * 2.4) * 0.72], [i, i, 0], 1, { glow: 2.6 }))]);
 }
 
 // ---------------------------------------------------------------- 3. cyberpunk city
 function buildCity({ realm, group, rng, colliders, pathDistance }) {
   const facade = K.litMaterial({
     surface: () => detail.metal, scale: 0.12, bump: 0.4, grain: 0.6, gloss: 0.4, reflect: 0.45,
-    glow: `vec3 wn=normalize(cross(dFdx(vWp),dFdy(vWp))); if(abs(wn.y)<.5){ vec2 q=abs(wn.x)>.5?wp.zy:wp.xy; vec2 cz=vec2(1.5,2.1); vec2 id=floor(q/cz), f=fract(q/cz);
+    glow: `vec3 wn=normalize(cross(dFdx(vWp),dFdy(vWp))); if(abs(wn.y)<.5){ vec2 q=abs(wn.x)>.5?wp.zy:wp.xy; vec2 cz=vec2(.9,1.5); vec2 id=floor(q/cz), f=fract(q/cz);
       float r=h21(id+floor(wn.xz+.5)*17.); float w=step(.18,f.x)*step(f.x,.82)*step(.25,f.y)*step(f.y,.8);
-      vec3 wc=r>.93?vec3(1.,.2,.75):r>.84?vec3(.15,.9,1.):vec3(1.,.66,.32); float on=step(.60,r)*step(.02,fract(r*37.+uTime*.03));
-      totalEmissiveRadiance+=wc*w*on*.85; float band=step(.965,fract(q.y/21.)); totalEmissiveRadiance+=mix(vec3(.05,.9,1.),vec3(1.,.1,.7),step(.5,h21(floor(vec2(q.y/21.,1.)))))*band*1.6; }`,
+      vec3 wc=r>.94?vec3(1.,.06,.05):r>.92?vec3(.8,.85,.75):vec3(.85,.34,.14); float on=step(.80,r)*step(.12,fract(r*37.+uTime*.03));
+      totalEmissiveRadiance+=wc*w*on*(.35+.5*fract(r*91.))*smoothstep(0.,.5,1.1-f.y); float band=step(.965,fract(q.y/21.)); totalEmissiveRadiance+=vec3(1.,.05,.04)*band*1.3; }`,
   });
   const tower = tint => bake([part(box(1, 1, 1), tint, [0, 0.5, 0]), part(box(0.7, 0.12, 0.7), tint, [0, 1.05, 0]), part(box(0.05, 0.25, 0.05), '#777799', [0.2, 1.2, 0.1])]);
   const near = [], far = [], signs = [];
@@ -432,21 +437,24 @@ function buildCity({ realm, group, rng, colliders, pathDistance }) {
     const side = Math.abs(x) > Math.abs(z); signs.push({ x: x - (side ? Math.sign(x) * (s / 2 + 0.35) : 0), z: z - (side ? 0 : Math.sign(z) * (s / 2 + 0.35)), y: Math.min(t - 3.5, 7), ry: side ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : (z > 0 ? Math.PI : 0) });
   }
   for (let i = 0; i < 230; i++) { const a = rng() * TAU, r = R + 14 + rng() * 105, s = 10 + rng() * 13; far.push({ x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r, s, sy: 18 + rng() * 40 + Math.max(0, r - 100) * rng() * 1.7 }); }
-  scatter(group, tower('#3a3560'), near, { material: facade }); scatter(group, tower('#2c2850'), far, { material: facade, shadow: false });
-  const colors = ['#ff3fb4', '#35f0ff', '#ffc13a', '#9a6aff', '#4affa0'], textures = colors.map((c, i) => runeTexture(c, i + 3));
+  scatter(group, tower('#2c262a'), near, { material: facade }); scatter(group, tower('#1e1a1e'), far, { material: facade, shadow: false });
+  const colors = ['#ff1a24', '#d8c8b0', '#ff5a1a', '#a01014', '#e8e0d0'], textures = colors.map((c, i) => runeTexture(c, i + 3));
   signs.forEach((s, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 5.4), new THREE.MeshBasicMaterial({ map: textures[i % 5], side: THREE.DoubleSide })); m.material.color.setScalar(2); m.position.set(s.x, s.y, s.z); m.rotation.y = s.ry; group.add(m); });
 
+  // Bodies on cables between the towers, still wired in.
+  const wired = bake([...CORPSE_PARTS(), ...[-1, 0, 1].map(k => part(cyl(0.025, 0.025, 14, 5), '#0a0809', [k * 0.32, 8, -0.05], [0, 0, k * 0.05])), part(box(0.24, 0.07, 0.1), '#ff1a24', [0.02, 1.76, 0.17], [0, 0, 0], 1, { glow: 3 })], 3); scatter(group, wired, signs.flatMap((s, i) => i % 2 ? [{ x: s.x + Math.sin(s.ry) * 1.1, z: s.z + Math.cos(s.ry) * 1.1, y: 3 + (i % 5) * 0.9, ry: s.ry, s: 1.25 }] : []), { material: FLESH });
+
   // Street lamps shaped like staffs, along the paths.
-  const lamp = c => bake([part(cyl(0.09, 0.16, 5, 6), '#4c4870', [0, 2.5, 0]), part(tor(0.55, 0.06, 5, 14, 4.6), c, [0, 5.4, 0], [0, 0, -0.7], 1, { glow: 2.4 }), part(ico(0.24, 1), '#ffffff', [0, 5.4, 0], [0, 0, 0], 1, { glow: 2.2 }), part(cyl(0.35, 0.45, 0.35, 6), '#383456', [0, 0.17, 0])]);
+  const lamp = c => bake([part(cyl(0.09, 0.16, 5, 6), '#3a3438', [0, 2.5, 0]), part(tor(0.55, 0.06, 5, 14, 4.6), c, [0, 5.4, 0], [0, 0, -0.7], 1, { glow: 2.4 }), part(ico(0.24, 1), '#ffffff', [0, 5.4, 0], [0, 0, 0], 1, { glow: 2.2 }), part(cyl(0.35, 0.45, 0.35, 6), '#383456', [0, 0.17, 0])]);
   const lamps = realm.wards.flatMap(w => [0.24, 0.42, 0.6, 0.78].map((t, i) => { const a = Math.atan2(w.x, w.z), s = i % 2 ? 3.4 : -3.4; return { x: w.x * t + Math.cos(a) * s, y: 0, z: w.z * t - Math.sin(a) * s, ry: a }; }));
   lamps.forEach(l => colliders.push({ x: l.x, z: l.z, r: 0.3, top: 5 }));
-  scatter(group, lamp('#ff3fb4'), lamps.filter((_, i) => i % 2), { material: K.METAL }); scatter(group, lamp('#35f0ff'), lamps.filter((_, i) => i % 2 === 0), { material: K.METAL });
+  scatter(group, lamp('#ff1a24'), lamps.filter((_, i) => i % 2), { material: K.METAL }); scatter(group, lamp('#b8a890'), lamps.filter((_, i) => i % 2 === 0), { material: K.METAL });
 
   // A holographic wizard walks above the skyline, and traffic flies between the towers.
   realm.hologram = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uT: time },
     vertexShader: 'varying vec3 vW,vN,vV; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vec4 mv=viewMatrix*w; vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
-    fragmentShader: `uniform float uT; varying vec3 vW,vN,vV; ${GLSL_NOISE} void main(){ float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.),1.5); float l=.55+.45*sin(vW.y*5.-uT*6.); float g=step(.06,h21(vec2(floor(vW.y*1.5),floor(uT*9.)))); vec3 c=mix(vec3(.1,.9,1.),vec3(1.,.2,.8),smoothstep(18.,62.,vW.y)); gl_FragColor=vec4(c*(f*1.7+.14)*l*g,.62);
+    fragmentShader: `uniform float uT; varying vec3 vW,vN,vV; ${GLSL_NOISE} void main(){ float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.),1.5); float l=.55+.45*sin(vW.y*5.-uT*6.); float g=step(.06,h21(vec2(floor(vW.y*1.5),floor(uT*9.)))); vec3 c=mix(vec3(.9,.7,.6),vec3(1.,.05,.05),smoothstep(18.,62.,vW.y)); gl_FragColor=vec4(c*(f*1.7+.14)*l*g,.62);
       ${OUTPUT}
       }`,
   });
@@ -459,14 +467,13 @@ function buildCity({ realm, group, rng, colliders, pathDistance }) {
     fleet.forEach((c, i) => { c.t += c.v * dt; const u = ((c.t % 300) + 300) % 300 - 150; o.position.set(c.x ? u : c.lane, c.y, c.x ? c.lane : u); o.rotation.y = (c.x ? Math.PI / 2 : 0) + (c.v < 0 ? Math.PI : 0); o.updateMatrix(); cars.setMatrixAt(i, o.matrix); });
     cars.instanceMatrix.needsUpdate = true;
   });
-  group.add(motes({ count: 900, color: '#9ab8ff', size: 0.1, vel: [1.5, -30, 0.6], rain: 0.9 }), motes({ count: 110, color: '#ff5ad0', size: 0.3, wander: 2, blink: 0.8, vel: [0, 0.5, 0] }));
-  realm.propModel = bake([part(cyl(0.7, 0.7, 1.7, 10), '#3b3860', [0, 0, 0], [0, 0, 0], 1, { top: '#6a64a0' }), ...[-0.55, 0, 0.55].map(y => part(cyl(0.74, 0.74, 0.13, 10), '#ff8a1f', [0, y, 0], [0, 0, 0], 1, { glow: 2 }))]);
+  group.add(motes({ count: 900, color: '#b06a6a', size: 0.1, vel: [1.5, -30, 0.6], rain: 0.9 }), motes({ count: 110, color: '#ff3a2a', size: 0.2, wander: 2, blink: 0.8, vel: [0, 0.5, 0] }));
 }
 
 // ---------------------------------------------------------------- 4. sky isles
 function buildSky({ realm, group, rng, h, spots, block, colliders }) {
   group.add(liquid('cloud', -26, 1400));
-  const marble = '#e9e0d6', bright = '#fffaf0', gold = '#e0a83a';
+  const marble = '#8a7c74', bright = '#c0b0a2', gold = '#7a5a24';
   const column = (tall, broken) => bake([
     part(box(2, 0.5, 2), marble, [0, 0.1, 0]), part(cyl(0.78, 0.86, 0.35, 12), gold, [0, 0.5, 0]),
     part(bend(new THREE.CylinderGeometry(0.58, 0.7, tall, 16, 1), v => { const a = Math.atan2(v.z, v.x); const f = 1 - 0.09 * (Math.round((a / TAU) * 16) % 2 ? 1 : 0); v.x *= f; v.z *= f; if (broken && v.y > 0) v.y += Math.sin(a * 2) * 0.7; }), marble, [0, tall / 2 + 0.5, 0], [0, 0, 0], 1, { top: bright }),
@@ -480,19 +487,19 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
   scatter(group, column(9, false), open, { material: K.MARBLE }); block(open, 0.95, 9);
 
   const blossom = (low, high) => bake([
-    part(bend(new THREE.CylinderGeometry(0.22, 0.55, 5, 7, 5), v => { v.x += Math.sin(v.y * 0.8) * 0.5; }), '#6b4a42', [0, 2.2, 0], [0, 0, 0], 1, { top: '#9a7468' }),
+    part(bend(new THREE.CylinderGeometry(0.22, 0.55, 5, 7, 5), v => { v.x += Math.sin(v.y * 0.8) * 0.5; }), '#241a1a', [0, 2.2, 0], [0, 0, 0], 1, { top: '#4a3a38' }),
     ...[0, 1, 2, 3, 4, 5, 6].map(i => leaves([Math.cos(i * 2.4) * (i ? 1.8 : 0), 5.2 + (i % 3) * 0.8, Math.sin(i * 2.4) * (i ? 1.8 : 0)], 1.9 - (i % 3) * 0.25, 24, low, high, i + 40)),
   ], 4);
   const trees = blocked(block, spots(34, 15, R - 3, 2.8), 0.65, 6);
-  scatter(group, blossom('#d8688e', '#ffd0dc'), trees.filter((_, i) => i % 2), { material: K.BARK }); scatter(group, blossom('#d99a3a', '#fff0a8'), trees.filter((_, i) => i % 2 === 0), { material: K.BARK });
+  scatter(group, blossom('#3a0a0e', '#a02a24'), trees.filter((_, i) => i % 2), { material: K.BARK }); scatter(group, blossom('#2a2018', '#6a5a3a'), trees.filter((_, i) => i % 2 === 0), { material: K.BARK });
   grass(realm, group, spots(17000, 3, R - 1, 0, { path: 1.9, keep: false }), rng);
-  flowers(realm, group, spots(1300, 5, R - 2, 0, { path: 2, keep: false }), ['#ff8fb0', '#ffffff', '#b49aff', '#ffe27a']);
+  flowers(realm, group, spots(800, 5, R - 2, 0, { path: 2, keep: false }), ['#8a1014', '#5a0a10', '#b8a888', '#a83a1a']);
 
   // Neighbouring islands, some with temples.
   const island = temple => bake([
-    part(lumpy(new THREE.ConeGeometry(10, 17, 11, 4), 0.3, 0.2), '#8a6f70', [0, -8.5, 0], [Math.PI, 0, 0], 1, { top: '#c7aea2' }), part(lumpy(cyl(10.2, 9.6, 1.8, 11), 0.1, 0.2), '#7fbd6a', [0, 0.2, 0], [0, 0, 0], 1, { top: '#b9dc7e' }),
-    ...(temple ? [part(cyl(5.4, 5.8, 0.9, 12), marble, [0, 1.3, 0]), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => part(cyl(0.36, 0.42, 5, 8), bright, [Math.cos(i * TAU / 8) * 4.4, 4, Math.sin(i * TAU / 8) * 4.4])), part(cyl(5.2, 5.2, 0.7, 12), marble, [0, 6.8, 0]), part(new THREE.SphereGeometry(4.6, 14, 6, 0, TAU, 0, 1.57), gold, [0, 7.1, 0], [0, 0, 0], 1, { top: '#ffe08a' }), part(cone(0.3, 2.6, 6), gold, [0, 12.8, 0])]
-      : [0, 1, 2, 3, 4].map(i => leaves([Math.cos(i * 2.4) * 4.4, 3.6 + (i % 2), Math.sin(i * 2.4) * 4.4], 2.4, 22, '#e0789c', '#ffdce6', i + 60))),
+    part(lumpy(new THREE.ConeGeometry(10, 17, 11, 4), 0.3, 0.2), '#3a2c2c', [0, -8.5, 0], [Math.PI, 0, 0], 1, { top: '#6a5650' }), part(lumpy(cyl(10.2, 9.6, 1.8, 11), 0.1, 0.2), '#4a4230', [0, 0.2, 0], [0, 0, 0], 1, { top: '#6a5e40' }),
+    ...(temple ? [part(cyl(5.4, 5.8, 0.9, 12), marble, [0, 1.3, 0]), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => part(cyl(0.36, 0.42, 5, 8), bright, [Math.cos(i * TAU / 8) * 4.4, 4, Math.sin(i * TAU / 8) * 4.4])), part(cyl(5.2, 5.2, 0.7, 12), marble, [0, 6.8, 0]), part(new THREE.SphereGeometry(4.6, 14, 6, 0, TAU, 0, 1.57), gold, [0, 7.1, 0], [0, 0, 0], 1, { top: '#a8842a' }), part(cone(0.3, 2.6, 6), gold, [0, 12.8, 0])]
+      : [0, 1, 2, 3, 4].map(i => leaves([Math.cos(i * 2.4) * 4.4, 3.6 + (i % 2), Math.sin(i * 2.4) * 4.4], 2.4, 22, '#3a0a0e', '#8a2a24', i + 60))),
   ], temple ? 1 : 2);
   const isles = Array.from({ length: 22 }, (_, i) => { const a = i * 2.4 + 0.3, r = 112 + rng() * 120; return { x: Math.cos(a) * r, y: -14 + rng() * 58, z: Math.sin(a) * r, ry: rng() * TAU, s: 1 + rng() * 1.5 }; });
   isles[0] = { x: 34, y: 8, z: -128, ry: 0, s: 2.5 };
@@ -503,10 +510,10 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
   // A sky whale swims by.
   const whale = new THREE.Group();
   whale.add(meshes(bake([
-    part(bend(sph(6, 18, 12), v => { v.z *= 2.3; const k = K.clamp(-v.z / 14, 0, 1); v.x *= 1 - k * 0.8; v.y *= 1 - k * 0.75; v.y += k * 1.5; }), '#dfe8f2', [0, 0, 0], [0, 0, 0], 1, { top: '#3f6fa8', jitter: 0.05 }),
-    ...[-1, 1].map(s => part(ico(0.45, 1), '#101828', [s * 4.9, 0.3, 8])), ...Array.from({ length: 14 }, (_, i) => part(ico(0.28, 0), '#ffe08a', [Math.sin(i * 2.4) * 3.6, 5 - Math.abs(Math.sin(i * 2.4)) * 1.5, 7 - i], [0, 0, 0], 1, { glow: 2.4 })),
+    part(bend(sph(6, 18, 12), v => { v.z *= 2.3; const k = K.clamp(-v.z / 14, 0, 1); v.x *= 1 - k * 0.8; v.y *= 1 - k * 0.75; v.y += k * 1.5; }), '#6a4a44', [0, 0, 0], [0, 0, 0], 1, { top: '#2a1e24', jitter: 0.05 }),
+    ...[-1, 1].map(s => part(ico(0.45, 1), '#101828', [s * 4.9, 0.3, 8])), ...Array.from({ length: 14 }, (_, i) => part(ico(0.28, 0), '#ff3a1a', [Math.sin(i * 2.4) * 3.6, 5 - Math.abs(Math.sin(i * 2.4)) * 1.5, 7 - i], [0, 0, 0], 1, { glow: 2.4 })),
   ]), { shadow: false, material: K.PLAIN }));
-  const finModel = bake([part(bend(box(9, 0.5, 4), v => { v.z -= Math.abs(v.x + 4.5) * 0.45; v.z *= 1 - (v.x + 4.5) * 0.05; }), '#3f6fa8', [4.5, 0, 0], [0, 0, 0], 1, { top: '#5f8fc4' })]);
+  const finModel = bake([part(bend(box(9, 0.5, 4), v => { v.z -= Math.abs(v.x + 4.5) * 0.45; v.z *= 1 - (v.x + 4.5) * 0.05; }), '#2a1e24', [4.5, 0, 0], [0, 0, 0], 1, { top: '#4a343a' })]);
   const fins = [1, -1].map(s => { const f = new THREE.Group(), m = meshes(finModel, { shadow: false, material: K.PLAIN }); if (s < 0) m.rotation.z = Math.PI; f.add(m); f.position.set(s * 4.5, -1.5, 3); whale.add(f); return f; });
   const tail = new THREE.Group(); for (const s of [1, -1]) { const m = meshes(finModel, { shadow: false, material: K.PLAIN }); if (s < 0) m.rotation.z = Math.PI; m.scale.setScalar(0.75); tail.add(m); } tail.position.set(0, 1.5, -13.5); whale.add(tail);
   whale.scale.setScalar(1.5); group.add(whale);
@@ -514,9 +521,8 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
     const t = time.value, a = t * 0.05 - 1.9; whale.position.set(Math.cos(a) * 118, 30 + Math.sin(t * 0.4) * 5, Math.sin(a) * 118); whale.rotation.set(-Math.cos(t * 0.4) * 0.1, -a, 0);
     fins.forEach((f, i) => { f.rotation.z = Math.sin(t * 1.3) * 0.4 * (i ? -1 : 1); }); tail.rotation.x = Math.sin(t * 1.3 + 1) * 0.35; drift.rotation.y = t * 0.004;
   });
-  const shard = bake([part(new THREE.OctahedronGeometry(1, 0), '#8fd8ff', [0, 0, 0], [0, 0, 0], [0.7, 2, 0.7], { glow: 0.9, top: '#ffffff' })]), shards = new THREE.Group();
+  const shard = bake([part(new THREE.OctahedronGeometry(1, 0), '#ff4a1a', [0, 0, 0], [0, 0, 0], [0.7, 2, 0.7], { glow: 0.6, top: '#ffb48a' })]), shards = new THREE.Group();
   scatter(shards, shard, Array.from({ length: 26 }, () => { const a = rng() * TAU, r = 22 + rng() * 60; return { x: Math.cos(a) * r, y: 13 + rng() * 18, z: Math.sin(a) * r, s: 0.4 + rng() * 0.7, ry: rng() * 6 }; }), { shadow: false }); group.add(shards);
   realm.ticks.push(() => { shards.position.y = Math.sin(time.value * 0.6) * 0.8; shards.rotation.y = time.value * 0.015; });
-  group.add(motes({ count: 260, color: '#ff9ab8', size: 0.24, wander: 1.4, vel: [1.4, -0.6, 0.5] }), motes({ count: 160, color: '#fff0b0', size: 0.2, wander: 1.5, blink: 0.8, vel: [0.2, 0.3, 0] }));
-  realm.propModel = bake([part(lathe([[0, -0.9], [0.5, -0.85], [0.85, -0.2], [0.75, 0.4], [0.4, 0.7], [0.55, 0.95], [0, 0.95]], 12), '#d9b98a', [0, 0, 0], [0, 0, 0], 1, { top: '#fff0d8' }), part(tor(0.84, 0.07, 5, 18), '#5ad0ff', [0, -0.15, 0], [1.57, 0, 0], 1, { glow: 2.2 }), part(ico(0.3, 0), '#8ae4ff', [0, 1, 0], [0, 0, 0], 1, { glow: 2.4 })]);
+  group.add(motes({ count: 260, color: '#c84a2a', size: 0.17, wander: 1.4, vel: [1.4, -0.6, 0.5] }), motes({ count: 160, color: '#ffb06a', size: 0.14, wander: 1.5, blink: 0.8, vel: [0.2, 0.3, 0] }));
 }

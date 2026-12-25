@@ -212,7 +212,7 @@ export function scatter(group, baked, spots, { material = LIT, shadow = true, re
 export const CLOUD = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uSunDir: world.uSunDir, uT: time },
   vertexShader: 'attribute vec3 aC; varying vec2 vU; varying float vL, vS; uniform vec3 uSunDir; void main(){ vU=uv; vec4 c=modelMatrix*instanceMatrix*vec4(aC,1.); float s=length(instanceMatrix[0].xyz)*position.z; vec4 mv=viewMatrix*c; mv.xy+=position.xy*s; vL=clamp(aC.y*1.1+.45,0.,1.); vS=fract(aC.x*7.3); gl_Position=projectionMatrix*mv; }',
-  fragmentShader: `varying vec2 vU; varying float vL,vS; uniform float uT; ${GLSL_NOISE} void main(){ vec2 p=vU*2.-1.; float r=length(p); float n=fbm2(p*1.9+vS*30.+uT*.01); float a=smoothstep(1.,.2,r+(n-.45)*1.1); vec3 c=mix(vec3(.62,.68,.88),vec3(1.12,1.05,.98),clamp(vL*.7+p.y*.35+n*.35,0.,1.)); gl_FragColor=vec4(c,a*.5);
+  fragmentShader: `varying vec2 vU; varying float vL,vS; uniform float uT; ${GLSL_NOISE} void main(){ vec2 p=vU*2.-1.; float r=length(p); float n=fbm2(p*1.9+vS*30.+uT*.01); float a=smoothstep(1.,.2,r+(n-.45)*1.1); vec3 c=mix(vec3(.10,.06,.075),vec3(.60,.27,.18),clamp(vL*.7+p.y*.35+n*.35,0.,1.)); gl_FragColor=vec4(c,a*.5);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,

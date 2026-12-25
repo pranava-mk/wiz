@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as K from './kit.js';
 import { surface, smin, smax, egg, limb, ball } from './sculpt.js';
 import { canvas, detail } from './textures.js';
-import { makeOrb, ELEMENTS } from './orbs.js';
+import { makeOrb, ELEMENTS, POWERS } from './orbs.js';
 const { TAU, damp, clamp, lerp } = K;
 
 // ---------------------------------------------------------------- skeleton (metres, facing +z, left is +x)
@@ -58,8 +58,8 @@ function merge(list) {
 const hex = h => new THREE.Color(h);
 // Each character is one palette and a few switches on the same body.
 export const LOOKS = [
-  { name: 'The Mage', powers: ['Fire', 'Water', 'Wind', 'Earth', 'Gravity'], bursts: ['Starfall', 'Tidal Crown', 'Tempest Eye', 'Worldbreaker', 'Event Horizon'], navy: '#24356e', deep: '#141c40', gold: '#d9a441', ivory: '#efe9dc', leather: '#5b3a2c', skin: '#f6cfb4', hair: '#7f93c4', hair2: '#e4ecff', glove: '#2b2433', hatTop: '#4a63b8', face: '#f9d8bf', cape: ['#2c4490', '#131b44'], coat: ['#263a7c', '#192455'], thread: '#f3cf7c', hem: ['#b97f2c', '#ffe2a0'], lining: [[0.42, 0.045, 0.10], [0.75, 0.16, 0.2]], wood: ['#5a3a2a', '#b98d63'], hover: 0, skirt: 0.56, tail: 0.55 },
-  { name: 'The Umbral Regent', powers: ['Ashfire', 'Blackwater', 'Gravewind', 'Ruinstone', 'Reversal'], bursts: ['Fallen Suns', 'Drowned Crown', 'Howling Dark', 'Throne of Ruin', 'World Reversed'], navy: '#1c1630', deep: '#0b0814', gold: '#a99fd0', ivory: '#3a2c5c', leather: '#171122', skin: '#cdc3dd', hair: '#1d1730', hair2: '#8a6fd6', glove: '#0d0a16', hatTop: '#8a6fd6', face: '#d6cbe4', cape: ['#2a1d4c', '#050309'], coat: ['#1f1736', '#07050d'], thread: '#b79cff', hem: ['#6a52b8', '#cdbcff'], lining: [[0.05, 0.012, 0.13], [0.34, 0.09, 0.62]], wood: ['#0e0a18', '#4a3d70'], hover: 0.24, skirt: 0.92, tail: 0.95, regent: true },
+{ name: 'The Gravewright', navy: '#2e2622', deep: '#120d0b', gold: '#6e5a3c', ivory: '#5a1614', leather: '#241812', skin: '#c8b0a0', hair: '#5a5a62', hair2: '#c8c8d0', glove: '#120e0f', hatTop: '#3a3438', face: '#cdb4a4', cape: ['#2a2224', '#0a0708'], coat: ['#242024', '#0c0a0c'], thread: '#6a1a18', hem: ['#3a0c0c', '#7a1c18'], lining: [[0.16, 0.008, 0.012], [0.4, 0.03, 0.035]], wood: ['#1c1412', '#5a4638'], hover: 0, skirt: 0.62, tail: 0.68, torn: true },
+  { name: 'The Umbral Regent', torn: true, navy: '#1c1630', deep: '#0b0814', gold: '#a99fd0', ivory: '#3a2c5c', leather: '#171122', skin: '#cdc3dd', hair: '#1d1730', hair2: '#8a6fd6', glove: '#0d0a16', hatTop: '#8a6fd6', face: '#d6cbe4', cape: ['#2a1d4c', '#050309'], coat: ['#1f1736', '#07050d'], thread: '#b79cff', hem: ['#6a52b8', '#cdbcff'], lining: [[0.05, 0.012, 0.13], [0.34, 0.09, 0.62]], wood: ['#0e0a18', '#4a3d70'], hover: 0.24, skirt: 0.92, tail: 0.95, regent: true },
 ];
 let L, NAVY, DEEP, GOLD, IVORY, LEATHER, SKIN, HAIR, HAIR2, GLOVE;
 function wear(look) { L = look; [NAVY, DEEP, GOLD, IVORY, LEATHER, SKIN, HAIR, HAIR2, GLOVE] = [L.navy, L.deep, L.gold, L.ivory, L.leather, L.skin, L.hair, L.hair2, L.glove].map(hex); }
@@ -89,28 +89,31 @@ const face = open => canvas(1024, 1024, g => {
   const X = x => 512 + x * 4000, Y = y => 1024 - (y + 0.03) * 3650;       // metres on the head to pixels
   for (const s of [-1, 1]) {
     if (L.regent) { ringedEye(g, X(s * 0.0455), Y(0.092), s, open); continue; }
-    const blush = g.createRadialGradient(X(s * 0.056), Y(0.056), 2, X(s * 0.056), Y(0.056), 95); blush.addColorStop(0, 'rgba(240,120,100,.34)'); blush.addColorStop(1, 'rgba(240,120,100,0)'); g.fillStyle = blush; g.fillRect(0, 0, 1024, 1024);
+    const blush = g.createRadialGradient(X(s * 0.056), Y(0.056), 2, X(s * 0.056), Y(0.056), 95); blush.addColorStop(0, 'rgba(60,20,40,.34)'); blush.addColorStop(1, 'rgba(60,20,40,0)'); g.fillStyle = blush; g.fillRect(0, 0, 1024, 1024);
     g.save(); g.translate(X(s * 0.0455), Y(0.092)); g.scale(s * 1.16, 1.2);
     if (open) {
       const eye = () => { g.beginPath(); g.moveTo(-74, 22); g.bezierCurveTo(-60, -50, 40, -78, 82, -16); g.bezierCurveTo(74, 34, 40, 60, 0, 62); g.bezierCurveTo(-40, 62, -64, 46, -74, 22); };
-      eye(); g.fillStyle = '#fbfaff'; g.fill(); g.save(); eye(); g.clip();
-      const iris = g.createLinearGradient(0, -60, 0, 66); iris.addColorStop(0, '#152a6b'); iris.addColorStop(0.5, '#2f7fd8'); iris.addColorStop(1, '#8df3ff'); g.fillStyle = iris; g.beginPath(); g.ellipse(2, 2, 43, 60, 0, 0, TAU); g.fill();
-      g.fillStyle = '#0c1436'; g.beginPath(); g.ellipse(2, 0, 17, 27, 0, 0, TAU); g.fill(); g.strokeStyle = '#122358'; g.lineWidth = 6; g.beginPath(); g.ellipse(2, 2, 43, 60, 0, 0, TAU); g.stroke();
-      g.fillStyle = 'rgba(190,255,255,.75)'; g.beginPath(); g.ellipse(4, 40, 24, 13, 0, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-16 * s, -24, 13, 17, 0.2, 0, TAU); g.fill(); g.beginPath(); g.arc(18 * s, 22, 6, 0, TAU); g.fill();
+      eye(); g.fillStyle = '#d8ccc8'; g.fill(); g.save(); eye(); g.clip();
+      const iris = g.createLinearGradient(0, -60, 0, 66); iris.addColorStop(0, '#1a0406'); iris.addColorStop(0.5, '#8a1218'); iris.addColorStop(1, '#ff6a4a'); g.fillStyle = iris; g.beginPath(); g.ellipse(2, 2, 43, 60, 0, 0, TAU); g.fill();
+      g.fillStyle = '#0a0204'; g.beginPath(); g.ellipse(2, 0, 17, 27, 0, 0, TAU); g.fill(); g.strokeStyle = '#2a060a'; g.lineWidth = 6; g.beginPath(); g.ellipse(2, 2, 43, 60, 0, 0, TAU); g.stroke();
+      g.fillStyle = 'rgba(255,170,120,.45)'; g.beginPath(); g.ellipse(4, 40, 24, 13, 0, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-16 * s, -24, 13, 17, 0.2, 0, TAU); g.fill(); g.beginPath(); g.arc(18 * s, 22, 6, 0, TAU); g.fill();
       const sh = g.createLinearGradient(0, -70, 0, -10); sh.addColorStop(0, 'rgba(30,20,60,.55)'); sh.addColorStop(1, 'rgba(30,20,60,0)'); g.fillStyle = sh; g.fillRect(-90, -80, 190, 80); g.restore();
       g.fillStyle = '#1b1633'; g.beginPath(); g.moveTo(-80, 26); g.bezierCurveTo(-64, -58, 42, -92, 104, -34); g.lineTo(84, -10); g.bezierCurveTo(44, -64, -50, -40, -72, 24); g.fill(); g.beginPath(); g.moveTo(84, -12); g.lineTo(106, -8); g.lineTo(80, 12); g.fill();
       g.strokeStyle = 'rgba(140,70,60,.6)'; g.lineWidth = 4; g.beginPath(); g.moveTo(-58, -58); g.bezierCurveTo(-20, -94, 50, -98, 92, -62); g.stroke(); g.beginPath(); g.moveTo(-20, 66); g.quadraticCurveTo(26, 72, 60, 48); g.stroke();
     } else { g.strokeStyle = '#1b1633'; g.lineWidth = 13; g.lineCap = 'round'; g.beginPath(); g.moveTo(-74, 12); g.quadraticCurveTo(0, 58, 90, 6); g.stroke(); }
-    g.fillStyle = '#7d8bb5'; g.beginPath(); g.moveTo(-60, -116); g.quadraticCurveTo(20, -158, 98, -120); g.quadraticCurveTo(20, -138, -58, -98); g.fill(); g.restore();
+    g.fillStyle = 'rgba(20,8,14,.42)'; g.beginPath(); g.moveTo(-92, -52); g.quadraticCurveTo(10, -98, 104, -44); g.lineTo(96, -20); g.quadraticCurveTo(10, -62, -80, 4); g.fill(); g.fillStyle = '#4a4850'; g.beginPath(); g.moveTo(-66, -72); g.quadraticCurveTo(20, -132, 100, -120); g.quadraticCurveTo(20, -112, -62, -52); g.fill(); g.restore();
   }
-  g.strokeStyle = 'rgba(150,70,60,.8)'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(-0.013), Y(0.025)); g.quadraticCurveTo(X(0.002), Y(0.0205), X(0.016), Y(0.0275)); g.stroke(); g.fillStyle = 'rgba(210,120,100,.4)'; g.beginPath(); g.ellipse(X(0.001), Y(0.0505), 9, 5, 0, 0, TAU); g.fill();
+g.strokeStyle = 'rgba(80,30,34,.85)'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(-0.014), Y(0.0225)); g.lineTo(X(0.015), Y(0.0235)); g.stroke();
+  if (!L.regent) { g.strokeStyle = 'rgba(110,34,34,.8)'; g.lineWidth = 7; g.beginPath(); g.moveTo(X(-0.072), Y(0.115)); g.quadraticCurveTo(X(-0.05), Y(0.07), X(-0.026), Y(0.028)); g.stroke(); g.lineWidth = 3; for (let i = 0; i < 6; i++) { const k = i / 5, x = X(-0.068 + k * 0.038), y = Y(0.105 - k * 0.07); g.beginPath(); g.moveTo(x - 15, y - 8); g.lineTo(x + 15, y + 6); g.stroke(); } }
+  let q = 21; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 44; i++) { const x = X(0.03 + (r() - 0.5) * 0.12), y = Y(0.045 + (r() - 0.5) * 0.12), d = 1.5 + r() * r() * 13; g.fillStyle = `rgba(${74 + r() * 30},6,8,.85)`; g.beginPath(); g.ellipse(x, y, d, d * (1 + r() * 1.4), 0.3, 0, TAU); g.fill(); if (d > 7) g.fillRect(x - 1.6, y, 3.2, 20 + r() * 60); }
 });
 const starCloth = (w, h, border, base) => canvas(w, h, (g, W, H) => {
   let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, base[0]); gr.addColorStop(1, base[1]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   g.strokeStyle = g.fillStyle = L.thread; for (let i = 0; i < 60; i++) { g.globalAlpha = 0.25 + r() * 0.6; g.beginPath(); g.arc(r() * W, r() * H, 1 + r() * 2.4, 0, TAU); g.fill(); } g.globalAlpha = 0.9;
   if (border) { const star = (x, y, R) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 - Math.PI / 2, q = i % 2 ? R * 0.2 : i % 4 ? R * 0.5 : R; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }; star(W / 2, H * 0.6, W * 0.2); g.lineWidth = 3; for (const q of [0.25, 0.28]) { g.beginPath(); g.arc(W / 2, H * 0.6, W * q, 0, TAU); g.stroke(); } g.beginPath(); g.arc(W / 2, H * 0.6, W * 0.34, 0.3, 2.84); g.stroke(); for (let i = 0; i < 7; i++) { const a = 0.45 + i * 0.375; star(W / 2 + Math.cos(a) * W * 0.34, H * 0.6 + Math.sin(a) * W * 0.34, 14); } }
+g.fillStyle = '#3a0608'; for (let i = 0; i < 26; i++) { const x = r() * W, y = H * (0.45 + r() * 0.55), d = W * (0.008 + r() * r() * 0.07); g.globalAlpha = 0.35 + r() * 0.4; g.beginPath(); g.ellipse(x, y, d, d * (1 + r()), 0, 0, TAU); g.fill(); g.fillRect(x - d * 0.12, y, d * 0.24, d * (2 + r() * 5)); }
   g.globalAlpha = 1; const edge = g.createLinearGradient(0, 0, 0, H); edge.addColorStop(0, L.hem[0]); edge.addColorStop(1, L.hem[1]); g.strokeStyle = edge; g.lineWidth = W * 0.035; g.strokeRect(-W * 0.0, -20, W, H + 18); g.lineWidth = 3; g.strokeRect(W * 0.045, -20, W * 0.91, H - H * 0.03);
-  if (L.regent) { g.globalCompositeOperation = 'destination-out'; const n = Math.round(W / 40); for (let i = 0; i <= n; i++) { const x = (i + 0.5 * r()) / n * W, d = H * (0.05 + r() * 0.15), q = W / n * 0.42; g.beginPath(); g.moveTo(x - q, H + 2); g.quadraticCurveTo(x - q * 0.2, H - d * 0.4, x, H - d); g.quadraticCurveTo(x + q * 0.2, H - d * 0.4, x + q, H + 2); g.fill(); } g.globalCompositeOperation = 'source-over'; }
+  if (L.torn) { g.globalCompositeOperation = 'destination-out'; const n = Math.round(W / 40); for (let i = 0; i <= n; i++) { const x = (i + 0.5 * r()) / n * W, d = H * (0.05 + r() * 0.15), q = W / n * 0.42; g.beginPath(); g.moveTo(x - q, H + 2); g.quadraticCurveTo(x - q * 0.2, H - d * 0.4, x, H - d); g.quadraticCurveTo(x + q * 0.2, H - d * 0.4, x + q, H + 2); g.fill(); } g.globalCompositeOperation = 'source-over'; }
 });
 
 // ---------------------------------------------------------------- cloth: a grid of points held by springs
@@ -138,7 +141,7 @@ class Cloth {
 }
 
 const SCALE = 1.28, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
-const outline = thick => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uC: { value: hex('#1a1430') } }, vertexShader: `#include <common>\n#include <skinning_pars_vertex>\n void main(){\n #include <beginnormal_vertex>\n #include <skinbase_vertex>\n #include <skinnormal_vertex>\n #include <begin_vertex>\n #include <skinning_vertex>\n vec4 mv=modelViewMatrix*vec4(transformed,1.); vec3 n=normalize(normalMatrix*objectNormal); mv.xyz+=n*${thick.toFixed(4)}*clamp(-mv.z*.2,.5,2.2); gl_Position=projectionMatrix*mv; }`, fragmentShader: 'uniform vec3 uC; void main(){ gl_FragColor=vec4(uC,1.); }' });
+const outline = thick => new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uC: { value: hex(L.regent ? '#1a1430' : '#0c0708') } }, vertexShader: `#include <common>\n#include <skinning_pars_vertex>\n void main(){\n #include <beginnormal_vertex>\n #include <skinbase_vertex>\n #include <skinnormal_vertex>\n #include <begin_vertex>\n #include <skinning_vertex>\n vec4 mv=modelViewMatrix*vec4(transformed,1.); vec3 n=normalize(normalMatrix*objectNormal); mv.xyz+=n*${thick.toFixed(4)}*clamp(-mv.z*.2,.5,2.2); gl_Position=projectionMatrix*mv; }`, fragmentShader: 'uniform vec3 uC; void main(){ gl_FragColor=vec4(uC,1.); }' });
 
 export class Wizard {
   constructor(scene, look = 0) {
@@ -185,14 +188,14 @@ export class Wizard {
     this.staff = new THREE.Group(); this.bones.handR.add(this.staff); const wood = K.litMaterial({ surface: () => detail.bark, scale: 3, local: true, grain: 0.7 });
     const pole = new THREE.CatmullRomCurve3([[0, -0.88, 0], [0.006, -0.4, 0.004], [-0.005, 0.1, 0], [0.004, 0.46, 0], [0, 0.62, 0]].map(p => new THREE.Vector3(...p))); const wide = L.regent ? 1.55 : 1, horn = s => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.6, 0], [s * 0.075 * wide, 0.665, 0], [s * 0.115 * wide, 0.765, 0], [s * 0.075 * wide, 0.875 + (wide - 1) * 0.1, 0], [s * (wide > 1 ? 0.07 : 0.012), 0.915 + (wide - 1) * 0.25, 0]].map(p => new THREE.Vector3(...p))), 26, 0.0105, 8);
     const rings = [0.61, 0.545, 0.2, 0.17, -0.8].map(y => new THREE.TorusGeometry(0.021, 0.0062, 8, 20).rotateX(Math.PI / 2).translate(0, y, 0)); const sg = this.staffGeometry = merge([tint(new THREE.TubeGeometry(pole, 40, 0.0145, 9), (c, x, y) => c.copy(hex(L.wood[0])).lerp(hex(L.wood[1]), clamp(y + 0.3, 0, 1))), ...[-1, 1].map(s => tint(horn(s), c => c.copy(GOLD))), ...rings.map(r => tint(r, c => c.copy(GOLD)))]); const sm = new THREE.Mesh(sg, wood); sm.castShadow = true; this.staff.add(sm, new THREE.Mesh(sg, outline(0.0032)));
-    this.gems = ELEMENTS.map(e => { const o = makeOrb(e.i); o.position.y = 0.765; o.scale.setScalar(0.052); this.staff.add(o); return o; });
+    const hand = POWERS.slice(look * 5, look * 5 + 5); this.gems = hand.map(e => { const o = makeOrb(e.id); o.position.y = 0.765; o.scale.setScalar(0.052); this.staff.add(o); return o; });
     // ---- moving cloth
-    const vec = c => `vec3(${c.map(v => v.toFixed(3))})`, fabric = map => K.litMaterial({ map, side: THREE.DoubleSide, soft: 0.25, alphaTest: L.regent ? 0.5 : 0, key: `fabric${look}`, color: `if(!gl_FrontFacing){ float g0=dot(diffuseColor.rgb,vec3(.4)); diffuseColor.rgb=mix(${vec(L.lining[0])},${vec(L.lining[1])},clamp(g0*2.,0.,1.)); }` });
+    const vec = c => `vec3(${c.map(v => v.toFixed(3))})`, fabric = map => K.litMaterial({ map, side: THREE.DoubleSide, soft: 0.25, alphaTest: L.torn ? 0.5 : 0, key: `fabric${look}`, color: `if(!gl_FrontFacing){ float g0=dot(diffuseColor.rgb,vec3(.4)); diffuseColor.rgb=mix(${vec(L.lining[0])},${vec(L.lining[1])},clamp(g0*2.,0.,1.)); }` });
     this.cape = new Cloth(scene, 13, 15, fabric(starCloth(512, 768, true, L.cape))); this.skirt = new Cloth(scene, 25, L.regent ? 13 : 9, fabric(starCloth(1024, 384, false, L.coat)), { stiff: 3 });
     const strands = canvas(128, 512, (g, W, H) => { g.clearRect(0, 0, W, H); for (let i = 0; i < 26; i++) { const x = 8 + i / 25 * 112, end = H * (0.62 + 0.38 * Math.sin(i / 25 * Math.PI) * (0.8 + 0.2 * Math.sin(i * 5))), v = 205 + (i * 37) % 50; g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 9; g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x, end * 0.6, 64 + (x - 64) * 0.4, end); g.stroke(); } });
     this.tail = new Cloth(scene, 4, 12, K.litMaterial({ map: strands, alphaTest: 0.5, side: THREE.DoubleSide, soft: 0.2 }), { stiff: 2 }); const tc = this.tail.geometry.attributes.color; for (let i = 0; i < tc.count; i++) { const c = HAIR.clone().lerp(HAIR2, Math.floor(i / 4) / 11); tc.setXYZ(i, c.r, c.g, c.b); }
     this.cloths = [this.cape, this.skirt, this.tail]; this.pins = [new Float32Array(39), new Float32Array(75), new Float32Array(12)];
-    this.orbit = ELEMENTS.map(e => { const o = makeOrb(e.i); scene.add(o); return o; });
+    this.orbit = hand.map(e => { const o = makeOrb(e.id); scene.add(o); return o; });
     this.gap = L.regent ? 0.07 : 0.24; if (L.regent) this.aura = new Aura(scene);
     this.castT = 0; this.castSide = 1; this.walk = 0; this.pose = {}; for (const n of NAMES) this.pose[n] = [0, 0, 0]; this.tip = new THREE.Vector3(); this.wind = [0, 0, 0]; this.last = new THREE.Vector3(1e9, 0, 0); this.lean = 0; this.blinkT = 2; this.steps = 0; this.turn = 0;
   }

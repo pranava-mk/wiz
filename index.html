@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wiz</title>
-<meta name="description" content="A 3D wizard adventure in the browser: five elements, four realms, four guardians.">
-<meta name="claude:search" content="Wiz is a 3D third-person wizard action game. The player throws fire, water, wind, earth and gravity orbs, wakes wardstones and beats a guardian in each of four realms: an elven forest, a lava land, a cyberpunk city and floating sky islands. Works with keyboard and mouse or touch.">
+<meta name="description" content="Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.">
+<meta name="claude:search" content="Wiz is a dark 3D third-person action game. The player, the Gravewright or the Umbral Regent, carries ten stolen powers through four ruined lands, breaks the nails that hold four gods, and kills what comes down. Contains blood and horror. Works with keyboard and mouse or touch.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
@@ -13,6 +13,7 @@
 <body class="title">
 <canvas id="view"></canvas>
 
+<div id="lens" aria-hidden="true"></div>
 <div id="hud">
   <div id="where"><b id="realm-name"></b><span id="goal"></span></div>
   <div id="points"><b id="score">0</b><span>Best <span id="best">0</span></span></div>
@@ -22,7 +23,7 @@
   <div id="numbers"></div>
   <div id="combo"><b></b><span>hits</span></div>
   <div id="toast" role="status"></div>
-  <button id="burst" aria-label="Elemental burst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="ring" cx="50" cy="50" r="44" pathLength="100"/></svg><i></i><kbd>R</kbd></button>
+  <button id="burst" aria-label="Burst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="ring" cx="50" cy="50" r="44" pathLength="100"/></svg><i></i><kbd>R</kbd></button>
   <div id="foot">
     <div class="bar" id="life"><i id="hp"></i></div>
     <div id="spells"></div>
@@ -35,41 +36,43 @@
 <main id="title" class="screen">
   <header>
     <h1>Wiz</h1>
-    <p>Throw five elements across four realms. Wake the wardstones, then face what guards them.</p>
+    <p>Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.</p>
     <div id="who" role="group" aria-label="Character"></div>
-    <button id="play" class="big">Enter the realm</button>
-    <p id="controls" class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim and cast</span><span><b>1–5</b> element</span><span><b>Space</b> jump twice</span><span><b>Shift</b> blink</span><span><b>R</b> burst</span></p>
+    <button id="play" class="big">Go down</button>
+    <p id="controls" class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim and cast</span><span><b>1–5</b> power</span><span><b>Space</b> jump twice</span><span><b>Shift</b> blink</span><span><b>R</b> burst</span></p>
     <p id="thumbs">Left thumb moves. Right thumb aims. Hold Cast.</p>
   </header>
-  <nav id="realms" aria-label="Realms"></nav>
+  <nav id="realms" aria-label="Lands"></nav>
 </main>
 
 <div id="paused" class="screen panel"><div>
   <h2>Paused</h2>
-  <div class="row"><button id="resume" class="big">Resume</button><button id="quit">Leave the realm</button><button id="mute">Sound: on</button></div>
+  <div class="row"><button id="resume" class="big">Resume</button><button id="quit">Leave</button><button id="mute">Sound: on</button></div>
+  <dl id="hand"></dl>
+  <h3>What one wound does to the next</h3>
   <dl>
-    <dt>Water, then Fire</dt><dd>Steam burst hits everything near</dd>
-    <dt>Water, then Wind</dt><dd>Freezes a creature solid</dd>
-    <dt>Earth on frozen</dt><dd>Shatters for huge damage</dd>
-    <dt>Fire, then Wind</dt><dd>Firestorm spreads the flames</dd>
-    <dt class="regent-only">Reversal</dt><dd class="regent-only">The Regent's gravity turns creatures to your side for a short time. Guardians resist it</dd>
-    <dt>Gravity</dt><dd>Drags creatures and objects together. Held creatures take more damage</dd>
+    <dt>Cuts</dt><dd>They bleed and add up. The fifth is a rupture</dd>
+    <dt>Lunge at the bleeding</dt><dd>The blood boils</dd>
+    <dt>Disc on the burning</dt><dd>The black fire jumps to everything near</dd>
+    <dt>Break what is held</dt><dd>Crushed, for much more damage</dd>
+    <dt>Fists on the frozen</dt><dd>They shatter. Light on the frozen splits into three</dd>
     <dt>Perfect dodge</dt><dd>Blink just before a hit lands. Time slows, and you do not</dd>
-    <dt>Burst</dt><dd>Hits fill the ring. When it is full, press R. Each element has its own</dd>
-    <dt>Loose objects</dt><dd>Fire sets them off. Wind and gravity throw them</dd>
+    <dt>Burst</dt><dd>Hits fill the ring. When it is full, press R</dd>
   </dl>
-  <p class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim, hold to cast</span><span><b>1–5 or wheel</b> element</span><span><b>Right click</b> gravity</span><span><b>Space</b> jump</span><span><b>Shift</b> blink</span><span><b>R</b> burst</span><span><b>Esc</b> pause</span><span><b>M</b> sound</span></p>
+  <p class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim, hold to cast</span><span><b>1–5 or wheel</b> power</span><span><b>Right click</b> fifth power</span><span><b>Space</b> jump</span><span><b>Shift</b> blink</span><span><b>R</b> burst</span><span><b>Esc</b> pause</span><span><b>M</b> sound</span></p>
 </div></div>
 
 <div id="over" class="screen panel"><div>
   <h2 id="over-title"></h2>
   <p id="over-detail"></p>
-  <div class="row"><button id="again" class="big">Rise again</button><button id="home">Choose a realm</button></div>
+  <div class="row"><button id="again" class="big">Get up</button><button id="home">Choose a land</button></div>
 </div></div>
 
 <div id="banner" aria-hidden="true"><span></span><b></b></div>
+<div id="voice" role="status"></div>
+<div id="black"><div id="page" role="status"></div><p><span class="keys">Click or press a key to go on. Esc skips.</span><span id="tap">Tap to go on.</span></p></div>
 <div id="fade"></div>
-<div id="loading">Opening the realm…</div>
+<div id="loading">Opening the ground…</div>
 <script type="module" src="src/main.js"></script>
 <script>
   if (location.protocol === 'file:') document.getElementById('loading').textContent = 'Wiz needs a web server. In this folder run: python3 -m http.server';

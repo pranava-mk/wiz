@@ -1,90 +1,116 @@
-// Casting, flight and impact of the player's orbs, and loose objects they act on.
+// The ten powers in use: how each is cast, what it does to flesh, nails and loose objects.
 import * as THREE from 'three';
 import * as K from './kit.js';
-import { ELEMENTS, FIRE, WATER, WIND, EARTH, GRAVITY, makeOrb } from './orbs.js';
+import { ELEMENTS, POWERS, ASH, TEETH, CRACK, GRIND, MOON, THEATRE, ARM, MIRRORS, SILENCE, REVERSAL } from './orbs.js';
 import { CAST, HIT, hiss, tone } from './audio.js';
-const { rand, TAU } = K;
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _dir = new THREE.Vector3();
-const DARK = new THREE.Color('#0c0808'), SOIL = new THREE.Color('#8a6a44'), PUDDLE = new THREE.Color('#0c3a66'), FOAM = new THREE.Color('#d8f6ff');
+const { rand, TAU, clamp, smooth } = K, V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+const _a = V(), _b = V(), _dir = V(), INK = new THREE.Color('#050205'), SOIL = new THREE.Color('#4a3a32'), WHITE = new THREE.Color('#fff'), EMBER = new THREE.Color('#ff2a3c');
 
 export class Spells {
-  constructor(G) {
-    this.G = G; this.cool = [0, 0, 0, 0, 0]; this.selected = 0; this.gap = 0;
-    this.pool = ELEMENTS.map(e => Array.from({ length: e.i === GRAVITY ? 3 : 7 }, () => { const orb = makeOrb(e.i); orb.visible = false; G.scene.add(orb); return { orb, e, p: orb.position, v: new THREE.Vector3(), t: 0, hold: 0, hit: new Set(), trail: 0, ribbon: G.fx.trail(e.tint, e.size * 0.95) }; }));
-    this.all = this.pool.flat();
+  constructor(G) { this.G = G; this.cool = [0, 0, 0, 0, 0]; this.selected = 0; this.gap = 0; this.live = []; this.rayCount = 0; this.side = 1; }
+  clear() { this.live = []; this.G.rites.clear(); this.cool.fill(0); this.gap = 0; }
+  // A thing that runs over time. run(dt, task) returns true when it is over.
+  task(run, data = {}) { const t = { t: 0, next: 0, n: 0, ...data, run }; this.live.push(t); return t; }
+  after(seconds, fn) { this.task((dt, s) => { if (s.t < seconds) return false; fn(); return true; }); }
+  cast(slot, from, target) {
+    const e = ELEMENTS[slot], { G } = this; if (this.cool[slot] > 0 || this.gap > 0) return false;
+    this.cool[slot] = e.cooldown; this.gap = 0.1; const o = from.clone(), at = target.clone(), dir = at.clone().sub(o).normalize();
+    CAST[e.id](); if (e.cooldown > 0.5) { G.fx.circle(_a.copy(o).addScaledVector(dir, 0.5), dir, e.tint, 1.3, 0.5); G.fx.flare(o, e.tint, 1.8, 0.16); } G.fx.light(o, e.tint, 50, 9);
+    this[['ash', 'teeth', 'crack', 'grind', 'well', 'theatre', 'arm', 'mirrors', 'silence', 'well'][e.id]](o, at, dir, e); return true;
   }
-  clear() { for (const s of this.all) { s.t = s.hold = 0; s.orb.visible = false; s.ribbon.stop(); } this.cool.fill(0); this.gap = 0; }
-  cast(kind, from, target) {
-    const e = ELEMENTS[kind], G = this.G;
-    if (this.cool[kind] > 0 || this.gap > 0) return false;
-    const s = this.pool[kind].find(o => o.t <= 0 && o.hold <= 0); if (!s) return false;
-    this.cool[kind] = e.cooldown; this.gap = 0.16;
-    s.p.copy(from); s.v.copy(target).sub(from); const d = s.v.length(); s.v.setLength(e.speed); s.v.y += e.gravity * Math.min(d / e.speed, 1.6) / 2;
-    s.t = 3; s.hold = 0; s.hit.clear(); s.orb.visible = true; s.orb.scale.setScalar(e.size * 0.4); s.orb.rotation.set(0, 0, 0);
-    G.fx.burst(from, e.tint, 14, { speed: 6, size: 0.35, life: 0.35 }); G.fx.light(from, e.tint, 60, 9); G.fx.flare(from, e.tint, 1.5, 0.16); _dir.copy(target).sub(from).normalize(); G.fx.circle(_a.copy(from).addScaledVector(_dir, 0.45), _dir, e.tint, kind === GRAVITY || kind === EARTH ? 1.7 : 1.15, 0.5); s.ribbon.start(from, e.tint, e.size * 0.95); CAST[kind]();
-    return true;
+  update(dt) { this.gap -= dt; for (let i = 0; i < 5; i++) this.cool[i] = Math.max(0, this.cool[i] - dt); for (const s of [...this.live]) { s.t += dt; if (s.run(dt, s) && this.live.includes(s)) this.live.splice(this.live.indexOf(s), 1); } this.props(dt); }
+  ground(p) { return this.G.realm.h(p.x, p.z); }
+
+  // ---- hits
+  // Everything within a radius: creatures, nails, loose objects, shots.
+  area(p, id, damage, radius, { dir = null, push = 1, only = null } = {}) {
+    const { G } = this, struck = [];
+    for (const f of [...G.foes.list]) { if (only && !only(f)) continue; const c = G.foes.center(f), d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z, f.boss ? 0 : c.y - p.y) - f.r); if (d > radius) continue; _dir.set(c.x - p.x, 0, c.z - p.z); if (dir && _dir.length() < 1) _dir.copy(dir).setY(0); if (_dir.lengthSq() < 0.001) _dir.set(1, 0, 0); _dir.normalize(); struck.push(f); G.foes.strike(f, id, damage * (1 - d / radius * 0.4), _dir, push); }
+    this.scenery(p, id, damage, radius); return struck;
   }
-  update(dt) {
-    this.gap -= dt; for (let i = 0; i < 5; i++) this.cool[i] = Math.max(0, this.cool[i] - dt);
-    for (const s of this.all) { if (s.hold > 0) this.well(s, dt); else if (s.t > 0) this.fly(s, dt); }
-    this.props(dt);
-  }
-  fly(s, dt) {
-    const { G } = this, { e, p } = s; s.t -= dt; s.v.y -= e.gravity * dt; p.addScaledVector(s.v, dt); if ((s.trail -= dt) <= 0) { s.trail = 0.012; s.ribbon.push(p); }
-    const realm = G.realm; let end = s.t <= 0 || p.y < Math.max(realm.h(p.x, p.z), realm.liquidY) + 0.15 || G.blocked(p.x, p.z, 0.15, p.y) || Math.hypot(p.x, p.z) > K.R + 30;
-    for (const f of G.foes.list) {
-      if (s.hit.has(f)) continue;
-      const c = G.foes.center(f); if (f.boss) c.y = K.clamp(p.y, f.p.y + 1.5, f.p.y + 7.5);
-      if (c.distanceTo(p) < f.r + e.size) {
-        s.hit.add(f);
-        if (e.i === WIND) { _dir.copy(s.v).setY(0).normalize(); G.foes.strike(f, WIND, e.damage, _dir); G.fx.shell(p, e.tint, 2, 0.3); HIT[WIND](); } else end = true;   // wind passes through
-      }
-    }
-    for (const o of G.foes.shots) if (o.t > 0 && !o.ally && o.m.position.distanceTo(p) < e.size + 0.8) { o.t = 0; o.m.visible = false; G.fx.burst(o.m.position, e.tint, 10, { speed: 6, size: 0.5, life: 0.4 }); }
-    for (const w of realm.wards) if (!w.awake && Math.hypot(p.x - w.x, p.z - w.z) < 2.1 && p.y > w.y && p.y < w.y + 7) { G.wardHit(w, e.i); end = true; }
-    for (const o of realm.props) if (!o.dead && o.p.distanceTo(p) < 1 + e.size) { if (e.i === WIND) { if (!s.hit.has(o)) { s.hit.add(o); o.v.addScaledVector(s.v, 0.55); o.v.y += 7; o.thrown = 2; } } else end = true; }
-    if (end) this.impact(s);
-  }
-  impact(s) {
-    const { G } = this, { e, p } = s, k = e.i, h = G.realm.h; s.t = 0; s.ribbon.stop();
-    p.y = Math.max(p.y, h(p.x, p.z) + 0.2);
-    if (k === GRAVITY) { s.hold = 2.8; s.v.set(0, 0, 0); p.y += 1.6; tone(50, 2.8, { to: 90, volume: 0.22 }); return; }
-    s.orb.visible = false; HIT[k](); this.blast(p, k, e.damage, e.blast, s.v);
-    const low = p.y - h(p.x, p.z) < 2.2, d = Math.hypot(p.x - G.player.p.x, p.z - G.player.p.z);
-    G.fx.flare(p, e.tint, [4, 3, 3.4, 3.6, 5][k]); if (d < 45) G.post(p, k === EARTH || k === FIRE ? 0.35 : 0.2);
-    if (k === FIRE) { G.fx.explode(p, e.tint, 0.95); G.shake(0.16 * K.clamp(1 - d / 40, 0, 1)); }
-    if (k === WATER) { G.fx.burst(p, e.tint, 30, { speed: 9, size: 0.4, life: 0.8, up: 5, gravity: 18, drag: 0.4 }); G.fx.burst(p, FOAM, 14, { speed: 12, size: 0.22, life: 0.7, up: 5, gravity: 20, drag: 0.3 }); G.fx.shell(p, e.tint, 2.8, 0.35); if (low) { G.fx.ring(p, e.tint, 0.3, 3.6, 0.5); G.fx.ring(p, FOAM, 0.2, 2.2, 0.7); G.fx.decal(p.x, p.z, PUDDLE, 2.2, 5, 0.6); } }
-    if (k === WIND) { for (let i = 0; i < 30; i++) { const a = rand(TAU); G.fx.glow.add(p.x + Math.cos(a), p.y + rand(-0.5, 1.5), p.z + Math.sin(a), -Math.sin(a) * 13 + Math.cos(a) * 5, rand(1, 5), Math.cos(a) * 13 + Math.sin(a) * 5, e.tint, 0.5, 0.6); } G.fx.shell(p, e.tint, 4.4, 0.4); }
-    if (k === EARTH) { G.fx.shatter(p, SOIL, 13, 10, 0.55); G.fx.burst(p, SOIL, 16, { dust: true, speed: 6, size: 1.6, life: 1, up: 1.5, alpha: 0.55, grow: 1 }); if (low) { G.fx.ring(p, e.tint, 0.5, 4.5, 0.5); G.fx.decal(p.x, p.z, DARK, 2.6, 8, 0.6); } G.shake(0.35 * K.clamp(1 - d / 40, 0, 1)); }
-    if (k !== FIRE) G.fx.light(p, e.tint, 90);
-  }
-  blast(p, kind, damage, radius, velocity = null) {
+  scenery(p, id, damage, radius) {
     const { G } = this;
-    for (const f of [...G.foes.list]) {
-      const c = G.foes.center(f), d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z, f.boss ? 0 : c.y - p.y) - f.r); if (d > radius) continue;
-      _dir.set(c.x - p.x, 0, c.z - p.z); if (velocity && _dir.length() < 0.8) _dir.copy(velocity).setY(0); _dir.normalize();
-      G.foes.strike(f, kind, damage * (1 - d / radius * 0.55), _dir);
-    }
-    for (const o of G.realm.props) {
-      if (o.dead) continue; const d = o.p.distanceTo(p); if (d > radius + 1.2) continue;
-      _dir.copy(o.p).sub(p).setY(0).normalize(); o.v.addScaledVector(_dir, [9, 7, 20, 12, 10][kind]); o.v.y += 5; o.thrown = 2;
-      if (kind === FIRE && !o.fuse) { o.fuse = 0.7; } if (kind === WATER) o.fuse = 0;
-    }
+    for (const w of G.realm.wards) if (!w.awake && Math.hypot(p.x - w.x, p.z - w.z) < radius + 1.4 && p.y > w.y - 3 && p.y < w.y + 10) G.wardHit(w, damage, POWERS[id]);
+    for (const o of G.realm.props) { if (o.dead) continue; const d = o.p.distanceTo(p); if (d > radius + 1) continue; _b.copy(o.p).sub(p).setY(0).normalize(); o.v.addScaledVector(_b, 13); o.v.y += 5; o.thrown = 2; if (!o.fuse) o.fuse = id === ASH || id === MIRRORS ? 0.35 : 1.6; }
+    for (const s of G.foes.shots) if (s.t > 0 && !s.ally && s.m.position.distanceTo(p) < radius) { s.t = 0; s.m.visible = false; G.fx.burst(s.m.position, POWERS[id].tint, 8, { speed: 6, size: 0.4, life: 0.4 }); }
   }
-  // A gravity well: drags creatures and objects in, then collapses.
-  well(s, dt) {
-    const { G } = this, { p, e } = s; s.hold -= dt;
-    const pull = (o, v, strength) => { _a.copy(p).sub(o); const d = _a.length(); if (d > 11 || d < 0.3) return false; v.addScaledVector(_a.normalize(), strength * dt * (1.3 - d / 11)); return true; };
-    for (const f of G.foes.list) if (pull(G.foes.center(f), f.v, f.boss ? 14 : 78)) f.held = 0.15;
-    for (const o of G.realm.props) if (!o.dead) { if (pull(o.p, o.v, 80)) { o.v.y += 20 * dt; o.v.multiplyScalar(Math.exp(-2 * dt)); } }
-    for (const o of G.foes.shots) if (o.t > 0) { pull(o.m.position, o.v, 160); if (o.m.position.distanceTo(p) < 1) { o.t = 0; o.m.visible = false; } }
-    s.trail -= dt;
-    if (s.trail <= 0) { s.trail = 0.02; const a = rand(TAU), r = rand(4, 9), y = rand(-1, 2.5); _a.set(p.x + Math.cos(a) * r, p.y + y, p.z + Math.sin(a) * r); _b.copy(p).sub(_a).multiplyScalar(1.7); G.fx.glow.add(_a.x, _a.y, _a.z, _b.x - Math.sin(a) * 6, _b.y, _b.z + Math.cos(a) * 6, e.tint, 0.5, 0.6, { drag: 0 }); }
-    if (s.hold <= 0) {
-      s.orb.visible = false; HIT[GRAVITY](); this.blast(p, GRAVITY, e.damage, e.blast); G.shake(0.6); G.post(p, 1); G.fx.flare(p, e.tint, 9, 0.3); G.stop(0.05);
-      G.fx.shell(p, e.tint, 8, 0.7); G.fx.shell(p, ELEMENTS[WATER].tint, 5, 0.5); G.fx.burst(p, e.tint, 90, { speed: 20, size: 0.8, life: 0.9 }); G.fx.ring(p, e.tint, 1, 10, 0.7); G.fx.light(p, e.tint, 300, 3);
-    }
+  // Where a straight shot stops: ground, wall, nail or the aim point.
+  reach(from, to, far = 60) { const { G } = this, d = _a.copy(to).sub(from), l = Math.min(far, d.length()); d.normalize(); const p = from.clone(); for (let t = 0; t < l; t += 0.6) { p.copy(from).addScaledVector(d, t); if (p.y < G.realm.h(p.x, p.z) || (t > 1.5 && G.blocked(p.x, p.z, 0.05, p.y))) return p; } return p.copy(from).addScaledVector(d, l); }
+
+  // ---- black fire that starts where you look
+  ash(from, at, dir, e) {
+    const { G } = this, p = this.reach(from, at, 90); G.fx.flare(p, e.tint, 5, 0.22); G.fx.circle(_a.copy(p), _b.copy(G.camera.position).sub(p).normalize(), e.tint, 2.4, 0.5); HIT[ASH](); this.area(p, ASH, 20, 2.8); G.fx.light(p, e.tint, 120, 3); this.pyre(p, 2.6, 3.4);
   }
+  pyre(p, r, life) {
+    const { G } = this, y = Math.max(this.ground(p), p.y - 3), at = V(p.x, y, p.z); G.fx.decal(p.x, p.z, INK, r * 1.2, life + 5, 0.9);
+    this.task((dt, s) => { s.next -= dt; if (s.next <= 0) { s.next = 0.022; const a = rand(TAU), q = Math.sqrt(rand()) * r * (1 - s.t / life * 0.5); this.flame(at.x + Math.cos(a) * q, at.y + 0.1, at.z + Math.sin(a) * q, 1); } s.n -= dt; if (s.n <= 0) { s.n = 0.5; for (const f of G.foes.list) if (f.burn <= 0 && Math.hypot(f.p.x - at.x, f.p.z - at.z) < r + f.r * 0.5) f.burn = f.boss ? 6 : 99; } return s.t > life; });
+  }
+  flame(x, y, z, k) { const { fx } = this.G; fx.dust.add(x, y, z, rand(-0.4, 0.4), rand(2.4, 5.4) * k, rand(-0.4, 0.4), INK, rand(0.6, 1.3) * k, rand(0.45, 0.85), { alpha: 0.92, grow: -0.65, drag: 0.6 }); if (Math.random() < 0.55) fx.glow.add(x + rand(-0.2, 0.2), y, z + rand(-0.2, 0.2), rand(-0.7, 0.7), rand(2.6, 6) * k, rand(-0.7, 0.7), EMBER, rand(0.2, 0.6) * k, rand(0.35, 0.7), { drag: 0.6 }); }
+
+  // ---- a lunge through the target
+  teeth(from, at, dir, e) {
+    const { G } = this, P = G.player, start = P.p.clone(), flat = V(at.x - start.x, 0, at.z - start.z), want = Math.min(15, Math.max(4, flat.length() + 2.2)); flat.normalize(); let gone = 0;
+    for (; gone < want; gone += 0.4) { const x = P.p.x + flat.x * 0.4, z = P.p.z + flat.z * 0.4; if (G.blocked(x, z, 0.5, P.p.y) || Math.hypot(x, z) > K.R - 2) break; P.p.x = x; P.p.z = z; P.p.y = Math.max(G.realm.h(x, z), K.lerp(start.y, Math.max(at.y - 1.4, G.realm.h(x, z)), Math.min(1, gone / want))); }
+    P.inv = Math.max(P.inv, 0.4); P.v.set(flat.x * 9, 2, flat.z * 9); G.view.kick = 1.1; const a = start.clone().setY(start.y + 1.2), b = P.p.clone().setY(P.p.y + 1.2); for (let i = 0; i < 4; i++) this.G.rites.bolt(a, b, i ? e.tint : WHITE, 0.3 - i * 0.05, 0.6 + i * 0.4);
+    const seg = b.clone().sub(a), l2 = Math.max(0.01, seg.lengthSq()), struck = []; for (const f of [...G.foes.list]) { const c = G.foes.center(f).clone(), k = clamp(c.clone().sub(a).dot(seg) / l2, 0, 1), q = a.clone().addScaledVector(seg, k); if (Math.hypot(q.x - c.x, q.z - c.z) < f.r + 1.7 && Math.abs(q.y - c.y) < f.r + 4) { struck.push(f); G.foes.strike(f, TEETH, 40, flat); G.rites.cut(c, V(flat.x, rand(-0.5, 0.5), flat.z), 5, WHITE); } }
+    for (let i = 1; i <= 4; i++) this.scenery(_b.copy(a).addScaledVector(seg, i / 4).clone(), TEETH, 26, 1.8);
+    let last = b, hops = 0; const near = G.foes.list.filter(f => !struck.includes(f)).sort((x, y) => x.p.distanceTo(b) - y.p.distanceTo(b)); for (const f of near) { const c = G.foes.center(f).clone(); if (hops >= 4 || c.distanceTo(last) > 11) break; G.rites.bolt(last, c, e.tint, 0.22, 1.2); G.foes.strike(f, TEETH, 18, flat); last = c; hops++; } if (struck.length) { HIT[TEETH](); G.stop(0.07); G.shake(0.4); G.post(b, 0.7); }
+  }
+
+  // ---- the air breaks
+  crack(from, at, dir, e) {
+    const { G } = this, p = from.clone().addScaledVector(dir, 1.5); G.rites.crack(p, dir.clone().negate(), 3.4, e.tint, 1); G.player.v.addScaledVector(dir, -5);
+    this.after(0.09, () => { HIT[CRACK](); G.shake(0.9); G.post(p, 1.6); G.stop(0.06); const flat = dir.clone().setY(0).normalize(); for (let i = 1; i <= 5; i++) { const q = p.clone().addScaledVector(dir, i * 2.9); G.rites.crack(q, dir.clone().negate(), 2 + i * 1.1, e.tint, 0.5 + i * 0.08); const y = G.realm.h(q.x, q.z); if (q.y - y < 4) { G.fx.shatter(V(q.x, y + 0.5, q.z), SOIL, 5, 9, 0.5); G.fx.burst(V(q.x, y + 0.4, q.z), SOIL, 5, { dust: true, speed: 5, size: 2, life: 1, up: 2, alpha: 0.5, grow: 1 }); } }
+      for (const f of [...G.foes.list]) { const c = G.foes.center(f).clone().sub(p), l = c.length() - f.r; if (l > 16 || (l > 2 && c.normalize().dot(dir) < (f.boss ? 0.45 : 0.62))) continue; G.foes.strike(f, CRACK, 62 * (1 - clamp(l / 16, 0, 1) * 0.55), flat, 1.6); } for (let i = 0; i < 4; i++) this.scenery(p.clone().addScaledVector(dir, 2 + i * 4), CRACK, 14, 2 + i); });
+  }
+
+  // ---- a disc that opens where it lands
+  grind(from, at, dir, e) {
+    const { G } = this, slot = G.rites.discs.find(d => d.free); if (!slot) return; slot.free = false; const { m } = slot, p = m.position.copy(from); m.visible = true; m.rotation.set(0, 0, 0); m.scale.setScalar(0.3); const { ribbon } = slot; ribbon.start(p, e.tint, 0.5); hiss(1.6, { from: 3200, to: 5200, type: 'bandpass', q: 7, volume: 0.13, attack: 0.1 });
+    this.task((dt, s) => {
+      m.userData.spin(dt); if (!s.open) { p.addScaledVector(dir, 32 * dt); ribbon.push(p); m.scale.setScalar(K.damp(m.scale.x, 0.55, 12, dt)); const near = G.foes.list.some(f => G.foes.center(f).distanceTo(p) < f.r + 0.9) || G.realm.wards.some(w => !w.awake && Math.hypot(p.x - w.x, p.z - w.z) < 1.8 && p.y < w.y + 8); if (near || s.t > 1.7 || p.y < this.ground(p) + 0.5 || G.blocked(p.x, p.z, 0.3, p.y)) { s.open = s.t; p.y = Math.max(p.y, this.ground(p) + 1); ribbon.stop(); HIT[GRIND](); G.fx.shell(p, e.tint, 5, 0.5); G.shake(0.4); } return false; }
+      const k = (s.t - s.open) / 1.35; m.scale.setScalar(2.1 * smooth(0, 0.12, k) * smooth(0, 0.12, 1 - k) + 0.01); s.next -= dt; if (s.next <= 0) { s.next = 0.12; s.n++; for (const f of this.area(p, GRIND, 9, 4.6, { push: 0 })) { _a.copy(p).sub(G.foes.center(f)); f.v.addScaledVector(_a.setY(0).normalize(), f.boss ? 0 : 4); if (s.n % 3 === 0) G.foes.cut(f); } for (let i = 0; i < 3; i++) { const a = rand(TAU); G.rites.cut(_a.set(p.x + Math.cos(a) * rand(3), p.y + rand(-1.2, 1.4), p.z + Math.sin(a) * rand(3)), _b.set(-Math.sin(a), rand(-0.4, 0.4), Math.cos(a)), rand(3, 6.5), i ? e.tint : WHITE, { wide: 0.045 }); } hiss(0.06, { from: rand(3000, 6000), type: 'bandpass', q: 5, volume: 0.13 }); }
+      if (k >= 1) { m.visible = false; slot.free = true; return true; } return false;
+    });
+  }
+
+  // ---- the moon that closes, and the one that turns
+  well(from, at, dir, e) {
+    const { G } = this, c = G.rites.cores.find(o => o.free); if (!c) return; c.free = false; const turn = e.id === REVERSAL, p = from.clone(); c.orb = c.orbs[turn ? 1 : 0]; c.orb.visible = true; c.orb.position.copy(p);
+    this.task((dt, s) => {
+      c.orb.userData.spin(dt); if (!s.hold) { p.addScaledVector(dir, 21 * dt); c.orb.scale.setScalar(0.35); if (s.t > 2.2 || p.distanceTo(at) < 0.9 || p.y < this.ground(p) + 0.4 || G.blocked(p.x, p.z, 0.2, p.y) || G.foes.list.some(f => G.foes.center(f).distanceTo(p) < f.r + 0.6)) { s.hold = s.t; p.y = Math.max(p.y + 1.6, this.ground(p) + 3.4); tone(44, 2.8, { to: 80, volume: 0.32 }); } c.orb.position.lerp(p, 0.6); return false; }
+      const k = (s.t - s.hold) / 2.5; c.orb.position.copy(p); c.orb.scale.setScalar(turn ? 0.9 * smooth(0, 0.15, k) : 0.75); if (!turn) G.rites.gather(c, p, k, s.t, G.realm.h, 1.7 - smooth(0.85, 1, k) * 0.7);
+      const pull = (o, v, f) => { _a.copy(p).sub(o); const d = _a.length(); if (d > 12 || d < 0.3) return false; v.addScaledVector(_a.normalize(), f * dt * (1.3 - d / 12)); return true; };
+      for (const f of G.foes.list) if (pull(G.foes.center(f), f.v, f.boss ? 14 : 90)) f.held = 0.15; for (const o of G.realm.props) if (!o.dead && pull(o.p, o.v, 80)) o.v.y += 20 * dt; for (const q of G.foes.shots) if (q.t > 0 && !q.ally) pull(q.m.position, q.v, 160);
+      s.next -= dt; if (s.next <= 0) { s.next = 0.02; const a = rand(TAU), r = rand(4, 9); _a.set(p.x + Math.cos(a) * r, p.y + rand(-2.5, 2.5), p.z + Math.sin(a) * r); _b.copy(p).sub(_a).multiplyScalar(1.7); G.fx.glow.add(_a.x, _a.y, _a.z, _b.x - Math.sin(a) * 6, _b.y, _b.z + Math.cos(a) * 6, e.tint, 0.4, 0.6, { drag: 0 }); }
+      if (k < 1) return false; c.free = true; c.orb.visible = c.rocks.visible = false; HIT[e.id](); G.shake(0.8); G.post(p, 1.3); G.stop(0.06); G.fx.flare(p, e.tint, 9, 0.3); G.fx.shell(p, e.tint, 8, 0.6); G.fx.light(p, e.tint, 260, 3); if (!turn) { G.fx.shatter(p, SOIL, 34, 15, 0.8); G.fx.burst(p, SOIL, 16, { dust: true, speed: 8, size: 2.6, life: 1.2, alpha: 0.5, grow: 1 }); } G.fx.burst(p, e.tint, 60, { speed: 18, size: 0.6, life: 0.8 }); this.area(p, e.id, turn ? 40 : 88, 6.5); return true;
+    });
+  }
+
+  // ---- the dome, and the cuts inside it
+  theatre(from, at, dir, e) {
+    const { G } = this, p = this.reach(from, at, 60), y = this.ground(p); p.y = Math.max(y + 0.8, Math.min(p.y, y + 5)); G.rites.dome(p, 6.4, e.tint, 0.85); G.fx.circle(V(p.x, y + 0.15, p.z), UP, e.tint, 6.2, 0.9);
+    this.task((dt, s) => { if (s.t < 0.22) return false; s.next -= dt; if (s.next > 0) return false; s.next = 0.075; s.n++; HIT[THEATRE](); for (const f of this.area(p, THEATRE, 14, 6, { push: 0.15 })) { const c = G.foes.center(f); G.rites.cut(c, _b.set(rand(-1, 1), rand(-0.8, 0.8), rand(-1, 1)), rand(4, 6) + f.r, s.n % 2 ? WHITE : e.tint); } for (let i = 0; i < 2; i++) G.rites.cut(_a.set(p.x + rand(-4, 4), p.y + rand(-1, 3), p.z + rand(-4, 4)), _b.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)), rand(5, 9), e.tint, { wide: 0.025 }); if (s.n === 5) { G.stop(0.05); G.shake(0.25); } return s.n >= 5; });
+  }
+
+  // ---- fists out of nothing
+  arm(from, at, dir, e) {
+    const { G } = this; this.side *= -1; const s = V(-dir.z, 0, dir.x).normalize(), o = from.clone().addScaledVector(s, this.side * rand(0.8, 2.6)).addScaledVector(dir, -1); o.y += rand(-0.3, 1.7); const to = this.reach(from, at, 46); to.x += rand(-0.5, 0.5); to.y += rand(-0.3, 0.6); to.z += rand(-0.5, 0.5); G.fx.circle(o, dir, e.tint, 1.1, 0.3);
+    G.rites.fist(o, to, { size: 0.95, speed: 74, done: p => { HIT[ARM](); G.fx.flare(p, e.tint, 2.8, 0.14); G.fx.shell(p, WHITE, 2, 0.2, 0.7); G.fx.ring(p, WHITE, 0.3, 2.6, 0.25); G.shake(0.2); this.area(p, ARM, 21, 1.9, { dir, push: 0.7 }); if (p.y - this.ground(p) < 1.2) G.fx.shatter(p, SOIL, 3, 7, 0.35); } });
+  }
+
+  // ---- light, sharpened
+  mirrors(from, at, dir, e) {
+    const { G } = this, p = this.reach(from, at, 90); this.rayCount++; const great = this.rayCount % 8 === 0; G.rites.ray(from, p, e.tint, great ? 0.34 : 0.13, great ? 0.3 : 0.14); G.fx.flare(p, e.tint, great ? 6 : 2.6, 0.16); G.fx.shell(p, e.tint, great ? 3.4 : 1.6, 0.22); G.fx.burst(p, e.tint, 7, { speed: 11, size: 0.2, life: 0.4 }); HIT[MIRRORS](); const struck = this.area(p, MIRRORS, great ? 30 : 13, great ? 3 : 1.7, { dir, push: 0.4 });
+    if (!great) return; let last = p; const seen = new Set(struck); G.shake(0.25); for (let i = 0; i < 7; i++) { const f = G.foes.list.filter(o => !seen.has(o)).sort((a, b) => a.p.distanceTo(last) - b.p.distanceTo(last))[0]; if (!f || f.p.distanceTo(last) > 24) break; seen.add(f); const c = G.foes.center(f).clone(); G.rites.ray(last, c, e.tint, 0.26, 0.34); G.fx.flare(c, e.tint, 4, 0.2); G.foes.strike(f, MIRRORS, 32, dir, 0.4); last = c; }
+  }
+
+  // ---- a line of ice
+  silence(from, at, dir, e) {
+    const { G } = this, flat = dir.clone().setY(0).normalize(), o = G.player.p.clone(), hit = new Set(), side = V(-flat.z, 0, flat.x);
+    this.task((dt, s) => { const far = Math.min(21, s.t * 44); while (s.n < far) { s.n += 0.9; const w = 0.4 + s.n * 0.1; for (let i = 0; i < 2; i++) { const q = rand(-w, w), x = o.x + flat.x * (s.n + 1.4) + side.x * q, z = o.z + flat.z * (s.n + 1.4) + side.z * q, y = G.realm.h(x, z); G.rites.ice.add(x, y, z, rand(0.35, 0.6) + s.n * 0.022, rand(TAU), rand(0.1, 0.5), rand(0.03), 2.2); G.fx.dust.add(x, y + 0.6, z, rand(-1, 1), rand(1, 2.5), rand(-1, 1), WHITE, 1.4, 0.9, { alpha: 0.28, grow: 1 }); } const p = V(o.x + flat.x * (s.n + 1.4), 0, o.z + flat.z * (s.n + 1.4)); p.y = G.realm.h(p.x, p.z) + 1; for (const f of [...G.foes.list]) if (!hit.has(f) && Math.hypot(f.p.x - p.x, f.p.z - p.z) < f.r + 1.3 + w) { hit.add(f); G.foes.strike(f, SILENCE, 26, flat, 0.2); } if (Math.floor(s.n) % 3 === 0) { this.scenery(p, SILENCE, 13, 1.6); HIT[SILENCE](); } } return far >= 21; });
+  }
+
   props(dt) {
     const { G } = this, realm = G.realm;
     for (const o of realm.props) {
@@ -95,24 +121,12 @@ export class Spells {
         o.v.y -= realm.def.gravity * dt; if (speed > 30) o.v.multiplyScalar(30 / speed); o.p.addScaledVector(o.v, dt); G.collide(o.p, 0.8, false, o.v);
         const out = Math.hypot(o.p.x, o.p.z); if (out > K.R - 2) { o.p.x *= (K.R - 2) / out; o.p.z *= (K.R - 2) / out; o.v.x *= -0.5; o.v.z *= -0.5; }
         const g = realm.h(o.p.x, o.p.z) + 0.8; if (o.p.y < g) { o.p.y = g; if (o.v.y < -6) hiss(0.12, { from: 300, volume: 0.12 }); o.v.y = Math.abs(o.v.y) > 2 ? -o.v.y * 0.4 : 0; const k = Math.exp(-2.2 * dt); o.v.x *= k; o.v.z *= k; }
-        if (o.thrown > 0 && speed > 9) for (const f of G.foes.list) if (G.foes.center(f).distanceTo(o.p) < f.r + 0.9) { G.foes.damage(f, 30, ELEMENTS[EARTH].tint, 'Slam', true); _dir.copy(o.v).setY(0).normalize(); f.v.addScaledVector(_dir, 10); this.explode(o); break; }
+        if (o.thrown > 0 && speed > 9) for (const f of G.foes.list) if (G.foes.center(f).distanceTo(o.p) < f.r + 0.9) { G.foes.damage(f, 30, WHITE, 'Slam', true); this.explode(o); break; }
       }
     }
   }
   explode(o) {
-    const { G } = this; if (o.dead) return; o.dead = 25; o.mesh.visible = false; const p = _b.copy(o.p).clone();
-    this.blast(p, FIRE, 42, 5.5); HIT[FIRE](); HIT[EARTH](); G.shake(0.4);
-    G.fx.explode(p, G.accent, 1.5); G.fx.shatter(p, SOIL, 8, 11, 0.4); G.post(p, 0.6);
-    if (p.distanceTo(G.player.p) < 4) G.hurt(10, p);
+    const { G } = this; if (o.dead) return; o.dead = 25; o.mesh.visible = false; const p = o.p.clone(); this.area(p, CRACK, 46, 5.5); HIT[CRACK](); G.shake(0.4); G.fx.explode(p, G.accent, 1.4); G.gore.stain(p.x, p.z, 3); for (let i = 0; i < 5; i++) { const a = rand(TAU); G.gore.spray(p, V(Math.cos(a), 0.6, Math.sin(a)), 1.4); } G.post(p, 0.6); if (p.distanceTo(G.player.p) < 4) G.hurt(10, p);
   }
-  draw(dt) {
-    for (const s of this.all) {
-      if (!s.orb.visible) continue; const { e, p } = s; s.orb.userData.spin(dt);
-      const size = s.hold > 0 ? (0.75 + Math.sin(s.hold * 9) * 0.05) * K.smooth(0, 0.3, s.hold) * 1.5 : e.size; s.orb.scale.setScalar(K.damp(s.orb.scale.x, size, 14, dt));
-      if (s.t > 0 && dt > 0) {
-        const n = [3, 2, 2, 1, 2][e.i]; for (let i = 0; i < n; i++) this.G.fx.glow.add(p.x + rand(-0.2, 0.2), p.y + rand(-0.2, 0.2), p.z + rand(-0.2, 0.2), rand(-1, 1), rand(-0.5, 1.5), rand(-1, 1), e.tint, [0.9, 0.4, 0.4, 0.35, 0.5][e.i], [0.4, 0.4, 0.3, 0.5, 0.5][e.i], { gravity: e.i === WATER ? 8 : 0 });
-      }
-    }
-    for (const o of this.G.realm.props) if (!o.dead) { o.mesh.position.copy(o.p); const s = o.v.length(); if (dt > 0 && s > 0.3) { o.mesh.rotation.x += o.v.z * dt * 0.8; o.mesh.rotation.z -= o.v.x * dt * 0.8; } const f = o.fuse > 0 ? 1 + Math.sin(o.fuse * 40) * 0.1 : 1; o.mesh.scale.setScalar(f); }
-  }
+  draw(dt) { for (const o of this.G.realm.props) if (!o.dead) { o.mesh.position.copy(o.p); const s = o.v.length(); if (dt > 0 && s > 0.3) { o.mesh.rotation.x += o.v.z * dt * 0.8; o.mesh.rotation.z -= o.v.x * dt * 0.8; } o.mesh.scale.setScalar((o.fuse > 0 ? 1 + Math.sin(o.fuse * 40) * 0.12 : 1) * (1 + Math.sin(K.time.value * 3 + o.home.x) * 0.03)); } }
 }

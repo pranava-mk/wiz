@@ -30,9 +30,9 @@ export class Post {
       if(dof>.01){ float z=texture2D(d,u).r; float dist=.1*1100./(1100.-z*(1100.-.1)); float k=smoothstep(focus*1.5,focus*6.,dist)*dof; col=mix(col,texture2D(b2,u).rgb,k*.85); }
       vec3 bl=texture2D(b,u).rgb; col=mix(col,bl,bloom)+max(bl-.55,0.)*bloom*1.6; col+=texture2D(r,u).rgb*rays;
       col*=exposure; col=mix(lift,vec3(1.),smoothstep(0.,.35,dot(col,vec3(.33))))*0.+col+lift*(1.-smoothstep(0.,.4,dot(col,vec3(.33)))); col=tone(max(col,vec3(0.)));
-      float g=dot(col,vec3(.299,.587,.114)); col=mix(vec3(g),col,sat*(1.-slow*.42)); col*=mix(vec3(1.),vec3(.80,.93,1.14),slow*.7); col*=tint;
+      float g=dot(col,vec3(.299,.587,.114)); col=mix(vec3(g),col,sat*(1.-slow*.12)); col*=mix(vec3(1.),vec3(.92,.93,1.02),slow*.7); col*=tint;
       col*=1.-rr*(.55+slow*.9); col=mix(col,vec3(.75,.02,.05)*(.4+g),hurt*smoothstep(.12,.5,rr)*.8); col=mix(col,vec3(1.),flash);
-      col=pow(clamp(col,0.,1.),vec3(1./2.2)); col+=(hash(gl_FragCoord.xy+fract(time)*60.)-.5)/200.; col*=step(bars*.115,v.y)*step(v.y,1.-bars*.115); gl_FragColor=vec4(col,1.); }`);
+      col=clamp(col,0.,1.)*(1.-smoothstep(.10,.60,rr)*.72); col=pow(col,vec3(1./2.2)); col=mix(col,col*col*(3.-2.*col),.42); col+=(hash(gl_FragCoord.xy+fract(time)*60.)-.5)*.042; col*=step(bars*.115,v.y)*step(v.y,1.-bars*.115); gl_FragColor=vec4(col,1.); }`);
     this.u = this.final.uniforms;
   }
   size(w, h) {

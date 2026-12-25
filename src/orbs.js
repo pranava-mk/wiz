@@ -1,77 +1,74 @@
-// The five elements: their numbers, and how each orb looks.
+// The ten stolen powers, five for each character: their numbers, their words, and the relic that floats for each.
 import * as THREE from 'three';
-import { time, GLSL_NOISE, bake, part, ico, lumpy, meshes, MOVING, TAU } from './kit.js';
+import { time, GLSL_NOISE, TAU } from './kit.js';
 
-export const ELEMENTS = [
-  { id: 'fire', name: 'Fire', color: '#ff6a1f', cooldown: 0.42, speed: 34, damage: 22, blast: 3.4, size: 0.42, gravity: 0, hits: 3 },
-  { id: 'water', name: 'Water', color: '#2fa8ff', cooldown: 0.3, speed: 38, damage: 15, blast: 2, size: 0.4, gravity: 5, hits: 3 },
-  { id: 'wind', name: 'Wind', color: '#8dffd2', cooldown: 0.55, speed: 46, damage: 10, blast: 4.2, size: 0.5, gravity: 0, hits: 3 },
-  { id: 'earth', name: 'Earth', color: '#d79a4a', cooldown: 1.05, speed: 27, damage: 50, blast: 3, size: 0.62, gravity: 20, hits: 2 },
-  { id: 'gravity', name: 'Gravity', color: '#a45cff', cooldown: 5.5, speed: 17, damage: 38, blast: 6, size: 0.55, gravity: 0, hits: 1 },
-].map((e, i) => ({ ...e, i, tint: new THREE.Color(e.color) }));
-export const [FIRE, WATER, WIND, EARTH, GRAVITY] = [0, 1, 2, 3, 4];
+// speed: how fast it reaches the aim point (999: at once). heavy: breaks frozen flesh.
+export const POWERS = [
+  { name: 'Unquiet Ash', color: '#ff2a3c', cooldown: 1.1, speed: 999, burst: 'Rain of Names', line: 'Black fire where you look. It does not go out until its host does, and it spreads' },
+  { name: 'Thousand Teeth', color: '#8fd0ff', cooldown: 1.4, speed: 999, burst: 'Every Tooth at Once', line: 'Tear through the target in one lunge. Bleeding flesh boils' },
+  { name: 'Worldcrack', color: '#f2efe4', cooldown: 1.7, speed: 999, burst: 'The Floor Remembers', line: 'Strike the air until it breaks. Everything in front pays' },
+  { name: 'Grindstone', color: '#bfe8e0', cooldown: 2.4, speed: 32, burst: 'Abattoir', line: 'A disc that opens where it lands and does not stop cutting' },
+  { name: 'Hollow Moon', color: '#b08cff', cooldown: 6, speed: 20, burst: 'Moonfall', line: 'The ground gets up, takes hold of them, and closes' },
+  { name: 'Red Theatre', color: '#ff4a5e', cooldown: 1.5, speed: 999, burst: 'Curtain Call', line: 'Inside the dome, distance is yours. Five cuts open a rupture' },
+  { name: 'The Long Arm', color: '#ff7a4a', cooldown: 0.34, speed: 60, burst: 'A Hundred Hands', line: 'Hold it down. The fists keep coming. They break frozen flesh' },
+  { name: 'Eight Mirrors', color: '#ffe08a', cooldown: 0.26, speed: 999, burst: 'Dawn, Uninvited', line: 'Light, sharpened. Each eighth ray leaps from body to body' },
+  { name: 'White Silence', color: '#a8e4ff', cooldown: 2.6, speed: 40, burst: 'The Long Winter', line: 'A line of ice that stops hearts' },
+  { name: 'Reversal', color: '#a566ff', cooldown: 6, speed: 20, burst: 'World Reversed', line: 'They change sides, for sixteen seconds. Guardians resist it' },
+].map((p, id) => ({ ...p, id, i: id % 5, tint: new THREE.Color(p.color) }));
+export const [ASH, TEETH, CRACK, GRIND, MOON, THEATRE, ARM, MIRRORS, SILENCE, REVERSAL] = POWERS.map(p => p.id);
+// The five powers in hand. The array stays the same object; its contents change with the character.
+export const ELEMENTS = POWERS.slice(0, 5);
+export const setPowers = who => { for (let i = 0; i < 5; i++) ELEMENTS[i] = POWERS[who * 5 + i]; };
 
-const vertexShader = kind => `uniform float uT; varying vec3 vN,vP,vV; ${GLSL_NOISE}
-void main(){ vec3 p=position; float d=0.;
-${['d=(fbm3(p*2.4+vec3(0.,-uT*3.5,0.))-.35)*.75;', 'd=.09*sin(p.x*5.+uT*8.)+.07*sin(p.y*6.-uT*7.)+.06*sin(p.z*7.+uT*5.);', 'd=.07*sin(p.y*8.+uT*12.);', '', 'd=0.;'][kind]}
-p+=normal*d; vP=position; vec4 mv=modelViewMatrix*vec4(p,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`;
-const body = [
-  `float n=fbm3(vP*3.+vec3(0.,-uT*3.,0.)); float h=clamp(n*1.5+(1.-f)*.3-.42,0.,1.);
-   col=mix(vec3(.9,.06,.01),vec3(1.,.42,.05),smoothstep(.15,.55,h)); col=mix(col,vec3(1.,.93,.6),smoothstep(.72,1.05,h)*.8); col*=1.25; a=1.;`,
-  `float n=vn3(vP*3.+uT); col=mix(vec3(.0,.07,.42),vec3(.06,.55,1.),f*.8+n*.2);
-   float s=pow(clamp(dot(reflect(-normalize(vV),normalize(vN)),normalize(vec3(.4,.9,.3))),0.,1.),26.); col+=s*1.2; col+=vec3(.3,.6,.7)*smoothstep(.62,.7,vn3(vP*5.-uT*1.5))*.5; a=.72+.28*f;`,
-  `float ang=atan(vP.z,vP.x); float s=sin(ang*3.+vP.y*9.-uT*16.)*.5+.5; float s2=sin(ang*2.-vP.y*6.-uT*11.)*.5+.5;
-   float k=smoothstep(.6,1.,s)+smoothstep(.75,1.,s2)*.7+f*f*.8; col=mix(vec3(.35,1.,.78),vec3(1.),k*.5)*1.5; a=clamp(k*.85,0.,.95);`, '',
-  `float r=pow(f,2.6); col=mix(vec3(.005,0.,.02),vec3(.62,.22,1.)*3.4,r); col+=vec3(1.,.8,1.)*pow(f,7.)*3.; a=1.;`,
+const LOOK = [   // surface shift, then colour. f: 1 at the rim. vP: point on the sphere
+  ['d=(fbm3(p*2.6+vec3(0.,-uT*3.6,0.))-.32)*.9;', 'float n=fbm3(vP*3.+vec3(0.,-uT*3.,0.)); col=mix(vec3(.004,0.,.006),vec3(1.6,.05,.1),smoothstep(.45,.95,f*.75+n*.45)); a=1.;'],
+  ['d=.16*step(.62,vn3(p*5.+uT*9.));', 'float n=abs(vn3(vP*4.+uT*6.)-.5); col=vec3(.25,.6,1.4)*(.25+f)+vec3(1.6,2.2,3.)*smoothstep(.05,.0,n); a=.35+f*.4+smoothstep(.05,.0,n);'],
+  ['', 'vec3 q=vP*3.; float n=abs(vn3(q)-.5)*.5+abs(vn3(q*2.1+4.)-.5)*.35; col=vec3(.85,.84,.78)*(f*.8+.05)+vec3(2.6)*smoothstep(.055,.0,n); a=.18+f*.6+smoothstep(.055,.0,n);'],
+  ['', 'float s=sin(atan(vP.z,vP.x)*6.+length(vP.xz)*9.-uT*26.); col=mix(vec3(.5,1.,.95),vec3(1.6),smoothstep(.2,1.,s))*1.2; a=.55+f*.45;'],
+  ['', 'float r=pow(f,2.6); col=mix(vec3(.004,.002,.01),vec3(.75,.55,1.4)*2.4,r); a=1.;'],
+  ['', 'vec2 g=abs(fract(vec2(atan(vP.z,vP.x)*2.5,vP.y*4.)+uT*.2)-.5); col=vec3(1.4,.12,.18)*(f+.12)+vec3(2.2,.5,.5)*smoothstep(.47,.5,max(g.x,g.y)); a=.25+f*.7;'],
+  ['d=.1*vn3(p*3.);', 'float n=abs(vn3(vP*3.4)-.5); col=vec3(.02,.016,.02)+vec3(.16)*pow(f,3.)+vec3(2.4,.35,.06)*smoothstep(.035,.0,n); a=1.;'],
+  ['', 'col=vec3(1.9,1.5,.7)*(1.25-f*.5)+vec3(1.)*pow(1.-f,5.); a=1.;'],
+  ['', 'float n=vn3(floor(vP*5.)*1.7); col=mix(vec3(.2,.5,.75),vec3(.9,1.2,1.4),f*.7+n*.4); a=.85;'],
+  ['', 'float s=vP.y*1.2+sin(atan(vP.z,vP.x)+uT*2.)*.55; col=mix(vec3(.008,0.,.02),vec3(.9,.82,1.1),smoothstep(-.04,.04,s)); col+=vec3(.6,.18,1.4)*pow(f,2.2)*1.8; a=1.;'],
 ];
-const uT = time;
-const sphere = new THREE.IcosahedronGeometry(1, 5);
-const orbMaterials = body.map((b, k) => b && new THREE.ShaderMaterial({
-  uniforms: { uT }, transparent: k === 1 || k === 2, depthWrite: k !== 1 && k !== 2, side: k === 2 ? THREE.DoubleSide : THREE.FrontSide,
-  vertexShader: vertexShader(k),
-  fragmentShader: `uniform float uT; varying vec3 vN,vP,vV; ${GLSL_NOISE} void main(){ float f=clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.); vec3 col; float a; ${b} gl_FragColor=vec4(col,a);
+const sphere = new THREE.IcosahedronGeometry(1, 5), shard = new THREE.OctahedronGeometry(1.15, 1);
+const materials = LOOK.map(([shift, paint], k) => new THREE.ShaderMaterial({
+  uniforms: { uT: time }, transparent: [1, 2, 3, 5, 8].includes(k), depthWrite: ![1, 2, 3, 5].includes(k),
+  vertexShader: `uniform float uT; varying vec3 vN,vP,vV; ${GLSL_NOISE} void main(){ vec3 p=position; float d=0.; ${shift} p+=normal*d; vP=position; vec4 mv=modelViewMatrix*vec4(p,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
+  fragmentShader: `uniform float uT; varying vec3 vN,vP,vV; ${GLSL_NOISE} void main(){ float f=clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.); vec3 col; float a; ${paint} gl_FragColor=vec4(col,a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
 }));
-const diskMaterial = new THREE.ShaderMaterial({
-  uniforms: { uT }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-  vertexShader: `varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-  fragmentShader: `uniform float uT; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP), a=atan(vP.y,vP.x);
-    float n=vn2(vec2(a*2.+r*5.+uT*4., r*7.-uT*3.)); float k=smoothstep(1.1,1.35,r)*smoothstep(2.6,1.4,r);
-    vec3 c=mix(vec3(.5,.12,1.),vec3(1.,.65,.95),smoothstep(2.2,1.2,r)); gl_FragColor=vec4(c*2.4,k*(n*1.1+.15));
+const diskMaterial = color => new THREE.ShaderMaterial({
+  uniforms: { uT: time, uC: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP), a=atan(vP.y,vP.x); float n=vn2(vec2(a*2.+r*5.+uT*4., r*7.-uT*3.)); float k=smoothstep(1.1,1.35,r)*smoothstep(2.6,1.4,r); gl_FragColor=vec4(mix(uC,vec3(1.),smoothstep(1.9,1.2,r)*.6)*2.2,k*(n*1.1+.15));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
 });
-const diskGeometry = new THREE.RingGeometry(1.05, 2.6, 48, 4);
-const rock = bake([
-  part(lumpy(ico(1, 1), 0.3, 1.7, 3), '#6d543c', [0, 0, 0], [0, 0, 0], 1, { top: '#b08a57' }),
-  ...[0, 1, 2, 3, 4].map(i => part(ico(0.2 + (i % 3) * 0.05, 0), '#8f6d45', [Math.cos(i / 5 * TAU) * 1.5, Math.sin(i * 2.4) * 0.5, Math.sin(i / 5 * TAU) * 1.5])),
-  ...[0, 1, 2].map(i => part(ico(0.16, 0), '#ffb545', [Math.cos(i * 2.1 + 0.5) * 0.95, Math.sin(i * 1.9) * 0.45, Math.sin(i * 2.1 + 0.5) * 0.95], [0, 0, 0], 1, { glow: 2 })),
-], 5);
-const windRing = new THREE.TorusGeometry(1.35, 0.035, 4, 40, TAU * 0.7);
-const windRingMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#aaffe0').multiplyScalar(1.5), transparent: true, opacity: 0.8 });
-
-export function makeOrb(kind) {
-  const g = new THREE.Group();
-  if (kind === EARTH) g.add(meshes(rock, { material: MOVING }));
-  else g.add(new THREE.Mesh(sphere, orbMaterials[kind]));
-  if (kind === WIND) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(windRing, windRingMaterial); m.rotation.set(i * 1.1, i * 2, 0); g.add(m); }
-  if (kind === GRAVITY) { const d = new THREE.Mesh(diskGeometry, diskMaterial); d.rotation.x = -1.25; g.add(d); }
-  g.traverse(o => { o.castShadow = false; });
-  g.userData.spin = dt => {
-    if (kind === EARTH) { g.rotation.x += dt * 5; g.rotation.y += dt * 3; }
-    if (kind === WIND) g.children.forEach((c, i) => { if (i) c.rotation.y += dt * (5 + i * 3); });
-  };
+const diskGeometry = new THREE.RingGeometry(1.05, 2.6, 48, 4), disks = { [MOON]: diskMaterial('#8a6ad8'), [REVERSAL]: diskMaterial('#8a2aff') };
+const blade = new THREE.OctahedronGeometry(1, 0).scale(1.5, 0.05, 0.3), bladeMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d8fff6').multiplyScalar(1.5), transparent: true, opacity: 0.85 });
+export function makeOrb(id) {
+  const g = new THREE.Group(); g.add(new THREE.Mesh(id === SILENCE ? shard : sphere, materials[id]));
+  if (disks[id]) { const d = new THREE.Mesh(diskGeometry, disks[id]); d.rotation.x = -1.25; g.add(d); }
+  if (id === GRIND) for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, m = new THREE.Mesh(blade, bladeMaterial); m.position.set(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5); m.rotation.y = -a + 0.5; g.add(m); }
+  g.userData.spin = dt => { if (id === GRIND) g.rotation.y += dt * 22; else if (id === SILENCE || id === THEATRE) g.rotation.y += dt * 0.8; };
   return g;
 }
 
-export const ICONS = [
-  '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-2.500 1-4 2.500-5.500C8.500 11 10 11.500 10.500 11 12 9 10.500 5 12 2z"/>',
-  '<path d="M12 2c4 5.500 6.500 8.500 6.500 12.500a6.500 6.500 0 0 1-13 0C5.500 10.500 8 7.500 12 2z"/>',
-  '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2.500 2.500 0 1 1-2.500 2.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  '<path d="M7 4l8-1 6 7-2 9-9 2-7-6 1-7z"/>',
-  '<circle cx="12" cy="12" r="4.500"/><ellipse cx="12" cy="12" rx="10.500" ry="3.800" fill="none" stroke="currentColor" stroke-width="1.800" transform="rotate(-24 12 12)"/>',
+const ICONS = [
+  '<path d="M2 12c4-6 16-6 20 0-4 6-16 6-20 0zm10-4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" fill-rule="evenodd"/><path d="M8 17l1 5M12 18v5M16 17l-1 5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/>',
+  '<path d="M13 1L4 13h6l-3 10L20 9h-7z"/>',
+  '<path d="M12 12L10 1M12 12l9-7M12 12l11 4M12 12l2 11M12 12L4 21M12 12L1 9M8 5L5 4M17 8l1-5M17 14l1 5M7 17l-4-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  '<path d="M12 9c-1-4 1-7 5-8-1 3 0 6-2 8 4-1 7 1 8 5-3-1-6 0-8-2 1 4-1 7-5 8 1-3 0-6 2-8-4 1-7-1-8-5 3 1 6 0 8 2z"/>',
+  '<path d="M15 2a10 10 0 1 0 7 14A9 9 0 0 1 15 2z"/><circle cx="19" cy="6" r="1.500"/><circle cx="22" cy="10" r="1"/>',
+  '<path d="M2 19a10 10 0 0 1 20 0z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 21L17 8M9 22L21 13M4 14L13 7" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/>',
+  '<path d="M4 9c0-3 3-4 4-2 0-3 4-3 4-1 1-2 4-2 4 1 2-1 4 0 4 3v4c0 4-3 7-7 7H9c-3 0-5-3-5-6z"/>',
+  '<path d="M12 0l2 8 8-3-6 6 8 3-8 1 3 8-6-6-4 7 0-8-8 2 6-5-6-5 8 1z"/>',
+  '<path d="M12 1v22M2.500 6.500l19 11M21.500 6.500l-19 11M12 5L9 2M12 5l3-3M12 19l-3 3M12 19l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  '<path d="M12 1a11 11 0 1 0 0 22 5.500 5.500 0 0 0 0-11 5.500 5.500 0 0 1 0-11z"/><circle cx="12" cy="12" r="10.500" fill="none" stroke="currentColor" stroke-width="1.500"/>',
 ];
-export const icon = k => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[k]}</svg>`;
+export const icon = slot => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICONS[ELEMENTS[slot].id]}</svg>`;
