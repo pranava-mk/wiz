@@ -120,13 +120,13 @@ export function crease(g, limit = 0.5) {
 
 // ---------------------------------------------------------------- materials
 // Shared by every material: sun, sky image for reflections, and what bends the grass.
-export const world = { uTime: time, uRim: rim, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color('#fff') }, uEnv: { value: null }, uMoss: { value: new THREE.Color('#3a4020') }, uMossK: { value: 0 }, uAir: { value: 0.5 }, uPlayer: { value: new THREE.Vector3(0, -99, 0) }, uBlast: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const world = { uTime: time, uRim: rim, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color('#fff') }, uEnv: { value: null }, uMoss: { value: new THREE.Color('#3a4020') }, uMossK: { value: 0 }, uAir: { value: 0.5 }, uSkyLow: { value: new THREE.Color() }, uSkyMid: { value: new THREE.Color() }, uPlayer: { value: new THREE.Vector3(0, -99, 0) }, uBlast: { value: new THREE.Vector4(0, 0, 0, 0) } };
 // Natural light. `soft` lets light creep past the edge of the shade, for flesh, cloth and leaves.
 const RAMP = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('saturate( dot( geometryNormal, directLight.direction ) )', 'wizRamp( dot( geometryNormal, directLight.direction ) )');
 const NO_FLIP = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
 export const ENV = 'vec3 env(vec3 d){ return texture2D(uEnv,vec2(atan(d.z,d.x)*.1591549+.5,asin(clamp(d.y,-1.,1.))*.3183099+.5)).rgb; }';
 let materialId = 0;
-export function litMaterial({ sway = 0, color = '', glow = '', surface = null, scale = 0.3, bump = 0.9, grain = 0.75, local = false, gloss = 0, reflect = 0, leaf = false, grass = false, soft = 0.36, flutter = false, key, ...options } = {}) {
+export function litMaterial({ sway = 0, color = '', glow = '', surface = null, scale = 0.3, bump = 0.9, grain = 0.75, local = false, gloss = 0, reflect = 0, leaf = false, grass = false, soft = 0.36, flutter = false, plane = false, haze = 1, key, ...options } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...options }); key ??= `lit${materialId++}`;
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = shader => {
@@ -144,7 +144,7 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         vec2 off = vec2(.75,.45)*(gust*1.5+fl*.35)*sw;
         ${leaf ? 'off += vec2(sin(uTime*4.+uv.x*7.+wp0.x),cos(uTime*3.6+uv.y*7.+wp0.z))*.035;' : ''}
         ${grass ? `vTip = clamp(position.y*1.3,0.,1.); vec2 pd = wp0.xz-uPlayer.xz; float pl=length(pd); off += pd/(pl+.05)*smoothstep(1.7,.2,pl)*step(abs(wp0.y-uPlayer.y),2.)*vTip*.9;
-        vec2 bd = wp0.xz-uBlast.xz; float bl=length(bd); off += bd/(bl+.05)*uBlast.w*smoothstep(uBlast.y,uBlast.y*.3,bl)*vTip*1.3; transformed.y -= min(length(off)*.45,.6)*vTip*.8; transformed.y *= smoothstep(50.,34.,length(pd));` : ''}
+        vec2 bd = wp0.xz-uBlast.xz; float bl=length(bd); off += bd/(bl+.05)*uBlast.w*smoothstep(uBlast.y,uBlast.y*.3,bl)*vTip*1.3; transformed.y -= min(length(off)*.45,.6)*vTip*.8; transformed.y *= smoothstep(50.,34.,length(pd)); transformed *= smoothstep(1.6,3.8,distance((modelMatrix*instanceMatrix*vec4(0.,.3,0.,1.)).xyz,cameraPosition));` : ''}
         #ifdef USE_INSTANCING
           vec3 lo = vec3(off.x,0.,off.y)*mat3(instanceMatrix)/max(dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),.01); transformed += lo;
         #else
@@ -154,12 +154,12 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         vWp = wp0.xyz; ${local ? 'vDp = position; vDn = normal;' : 'vDp = wp0.xyz; vDn = mat3(modelMatrix)*dn;'}`);
     let f = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uRim, uSunDir, uSunCol; uniform sampler2D uEnv; varying vec3 vWp, vDp, vDn; varying float vTip; vec3 dOff;
-        ${surface ? 'uniform sampler2D uDetail;' : ''} float wizRamp(float x){ const float w=${(leaf || grass ? 0.45 : soft > 0.4 ? 0.25 : 0.06).toFixed(2)}; return clamp((x+w)/(1.+w),0.,1.); }\nuniform vec3 uMoss; uniform float uMossK, uAir;\n${GLSL_NOISE}\n${ENV}`)
+        ${surface ? 'uniform sampler2D uDetail;' : ''} float wizRamp(float x){ const float w=${(leaf || grass ? 0.45 : soft > 0.4 ? 0.25 : 0.06).toFixed(2)}; return clamp((x+w)/(1.+w),0.,1.); }\nuniform vec3 uMoss; uniform vec3 uSkyLow, uSkyMid; uniform float uMossK, uAir;\n${GLSL_NOISE}\n${ENV}`)
       .replace('#include <lights_lambert_pars_fragment>', RAMP)
       .replace('#include <color_fragment>', `#include <color_fragment>\n vec3 wp = vWp; dOff = vec3(0.); float lum = .5;
-        ${surface ? `vec3 dn = normalize(vDn); vec3 bw = pow(abs(dn),vec3(5.)); bw /= bw.x+bw.y+bw.z; vec3 dq = vDp*${scale.toFixed(4)};
-        vec3 sx = texture2D(uDetail,dq.zy).rgb-vec3(.5,.5,0.), sy = texture2D(uDetail,dq.xz).rgb-vec3(.5,.5,0.), sz = texture2D(uDetail,dq.xy).rgb-vec3(.5,.5,0.);
-        lum = sx.b*bw.x+sy.b*bw.y+sz.b*bw.z; dOff = vec3(0.,sx.g,sx.r)*bw.x+vec3(sy.r,0.,sy.g)*bw.y+vec3(sz.r,sz.g,0.)*bw.z;
+        ${surface ? `vec3 dn = normalize(vDn); vec3 bw = abs(dn); bw *= bw*bw*bw; bw /= bw.x+bw.y+bw.z; vec3 dq = vDp*${scale.toFixed(4)};
+        ${plane ? 'vec3 sy = texture2D(uDetail,dq.xz).rgb-vec3(.5,.5,0.); lum = sy.b; dOff = vec3(sy.r,0.,sy.g);' : `vec3 sx = texture2D(uDetail,dq.zy).rgb-vec3(.5,.5,0.), sy = texture2D(uDetail,dq.xz).rgb-vec3(.5,.5,0.), sz = texture2D(uDetail,dq.xy).rgb-vec3(.5,.5,0.);
+        lum = sx.b*bw.x+sy.b*bw.y+sz.b*bw.z; dOff = vec3(0.,sx.g,sx.r)*bw.x+vec3(sy.r,0.,sy.g)*bw.y+vec3(sz.r,sz.g,0.)*bw.z;`}
         diffuseColor.rgb *= mix(1., .20+lum*1.62, ${grain.toFixed(2)}); ${local ? '' : `float big = vn2(wp.xz*.06+wp.y*.05)*.6+vn2(wp.xz*.31+wp.y*.4)*.4; diffuseColor.rgb *= .74+big*.52; float ms = smoothstep(.52,.86,dn.y*.72+(big-.5)*.55+(lum-.5)*.5)*uMossK; diffuseColor.rgb = mix(diffuseColor.rgb,uMoss*(.45+lum*1.1),ms); float grim = smoothstep(.75,.2,big)*(1.-abs(dn.y))*.35; diffuseColor.rgb *= 1.-grim;`}` : ''}
         ${color}`)
       .replace('#include <normal_fragment_begin>', leaf || grass ? NO_FLIP : '#include <normal_fragment_begin>')
@@ -174,8 +174,8 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         ${reflect ? `outgoingLight += min(env(reflect(-toEye,wn2)),vec3(2.))*(.05+.95*pow(1.-max(dot(wn2,toEye),0.),4.))*${reflect.toFixed(2)}*REFL;` : ''}
         #include <opaque_fragment>`);
     f = f.replace('#include <fog_fragment>', `#ifdef USE_FOG
-      float fogF = smoothstep(fogNear,fogFar,vFogDepth); fogF = 1.-pow(1.-fogF,1.35); vec3 vd = -toEye; float sd = max(dot(vd,uSunDir),0.); vec3 air = mix(fogColor,env(normalize(vec3(vd.x,max(vd.y,.02)+.05,vd.z))),uAir*smoothstep(.15,.9,fogF)); air += uSunCol*(pow(sd,9.)*.12+pow(sd,2.)*.03); float low = exp(-max(vWp.y+1.,0.)*.16)*smoothstep(12.,90.,vFogDepth)*.35;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb,air,clamp(fogF+low*(1.-fogF),0.,1.));
+      float fogF = smoothstep(fogNear,fogFar,vFogDepth); fogF = 1.-pow(1.-fogF,1.35); vec3 vd = -toEye; float sd = max(dot(vd,uSunDir),0.); vec3 air = mix(fogColor,mix(uSkyLow,uSkyMid,smoothstep(-.02,.34,vd.y)),uAir*smoothstep(.15,.9,fogF)); air += uSunCol*(pow(sd,9.)*.12+pow(sd,2.)*.03); float low = exp(-max(vWp.y+1.,0.)*.16)*smoothstep(12.,90.,vFogDepth)*.35;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb,air,clamp(fogF+low*(1.-fogF),0.,1.)*${haze.toFixed(2)});
     #endif`);
     if (reflect) f = f.replaceAll('REFL', glow.includes('wet') ? 'wet' : '(.35+lum)');
     shader.fragmentShader = f;
@@ -191,13 +191,26 @@ export const PLAIN = litMaterial();
 export const MOVING = litMaterial({ surface: () => detail.rock, scale: 0.4, grain: 0.6, local: true });   // for things that move: the grain moves with them
 export const LEAF = litMaterial({ sway: 0.012, leaf: true, map: leafTexture, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, soft: 0.6 });
 export const GRASS = litMaterial({ sway: 0.2, grass: true, side: THREE.DoubleSide, soft: 0.8 });
+// For things on the horizon: the air never hides them fully.
+export const FAR = litMaterial({ surface: () => detail.rock, scale: 0.05, bump: 1.2, grain: 0.9, haze: 0.5, key: 'far' }), FARWOOD = litMaterial({ surface: () => detail.bark, scale: 0.05, bump: 1.4, grain: 0.95, haze: 0.55, key: 'farwood' });
+FARWOOD.userData.leaf = litMaterial({ sway: 0.0012, leaf: true, map: leafTexture, alphaTest: 0.42, side: THREE.DoubleSide, haze: 0.5, glow: 'totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.82,.5)*.55;', key: 'farleaf' });
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
-const pickMaterial = (name, material) => name === 'glow' ? GLOW : name === 'leaf' ? LEAF : material;
+const pickMaterial = (name, material) => name === 'glow' ? material.userData.glow ?? GLOW : name === 'leaf' ? material.userData.leaf ?? LEAF : material;
 
 export function meshes(baked, { material = LIT, shadow = true } = {}) {
   const group = new THREE.Group();
   for (const [name, geometry] of Object.entries(baked)) { const m = new THREE.Mesh(geometry, pickMaterial(name, material)); if (name !== 'glow') { m.castShadow = shadow; m.receiveShadow = true; } group.add(m); }
   return group;
+}
+
+// A coarse copy for the distance: points inside one cell become one point, and flat triangles drop out.
+export function coarsen(baked, grid = 15) {
+  const out = {}; for (const [name, g] of Object.entries(baked)) {
+    const P = g.attributes.position, n = P.count; if (g.index || name === 'leaf' || n < 2400) { out[name] = g; continue; } g.computeBoundingSphere(); const cell = g.boundingSphere.radius / grid, seen = new Map(), id = new Uint32Array(n), keep = [];
+    for (let i = 0; i < n; i++) { const k = (Math.round(P.getX(i) / cell) + 512) * 1048576 + (Math.round(P.getY(i) / cell) + 512) * 1024 + Math.round(P.getZ(i) / cell) + 512; let v = seen.get(k); if (v === undefined) seen.set(k, v = i); id[i] = v; }
+    for (let i = 0; i < n; i += 3) if (id[i] !== id[i + 1] && id[i + 1] !== id[i + 2] && id[i] !== id[i + 2]) keep.push(id[i], id[i + 1], id[i + 2]);
+    const c = out[name] = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const q = a.itemSize, d = new Float32Array(keep.length * q); keep.forEach((v, i) => { for (let j = 0; j < q; j++) d[i * q + j] = a.array[v * q + j]; }); c.setAttribute(k, new THREE.BufferAttribute(d, q)); }
+  } return out;
 }
 
 // Many copies of one model. spots: { x, y, z, ry, rx, rz, s, sy, color }.
@@ -215,6 +228,7 @@ export function scatter(group, baked, spots, { material = LIT, shadow = true, re
     mesh.castShadow = cast && name !== 'glow'; mesh.receiveShadow = receive; mesh.computeBoundingSphere(); mesh.matrixAutoUpdate = false; group.add(mesh); return mesh;
   });
   if (whole || !tiles.list || spots.length < 5) return put(baked, spots, shadow);
+  if (!low && !material.userData.hard) { let heavy = 0; for (const g of Object.values(baked)) heavy = Math.max(heavy, g.attributes.position.count); if (heavy > 3600) { low = coarsen(baked); near = Math.min(near, 24); } }
   const cells = new Map(); for (const p of spots) { const k = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(p); }
   return [...cells.values()].flatMap(list => { const high = put(baked, list, shadow), coarse = low ? put(low, list, false) : null, c = high[0].boundingSphere, r = Math.max(...high.map(m => m.boundingSphere.radius)); tiles.list.push({ high, coarse, x: c.center.x, z: c.center.z, r, near, reach }); return high; });
 }

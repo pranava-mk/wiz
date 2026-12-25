@@ -22,7 +22,7 @@ export const detail = {};
 export function makeDetails(renderer) {
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); scene.add(quad);
   for (const [name, code] of Object.entries(HEIGHT)) {
-    const size = 1024, rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: 4 });
+    const size = 1024, rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: 2 });
     quad.material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 u; ${NOISE} float h(vec2 u){ ${code} }
       void main(){ float e=1./${size}.; float c=h(u); float x=h(u+vec2(e,0.))-c, y=h(u+vec2(0.,e))-c; vec3 n=normalize(vec3(-x*16.,-y*16.,1.)); gl_FragColor=vec4(n.xy*.5+.5,clamp(c*.9+.02,0.,1.),1.); }` });
     renderer.setRenderTarget(rt); renderer.render(scene, camera); quad.material.dispose(); detail[name] = rt.texture;
@@ -35,8 +35,9 @@ export { canvas };
 // A spray of leaves on one card.
 export const leafTexture = canvas(256, 256, (g, w) => {
   let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 64; i++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * 90, x = w / 2 + Math.cos(a) * d, y = w / 2 + Math.sin(a) * d, l = 24 + r() * 20, v = 150 + Math.floor((i / 64) * 95 + r() * 10);
+  g.strokeStyle = '#6a6a6a'; g.lineWidth = 3; for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.3; g.beginPath(); g.moveTo(w / 2, w / 2); g.quadraticCurveTo(w / 2 + Math.cos(a) * 50 - 10, w / 2 + Math.sin(a) * 50, w / 2 + Math.cos(a) * 104, w / 2 + Math.sin(a) * 104); g.stroke(); }
+  for (let i = 0; i < 210; i++) {
+    const a = r() * 6.283, d = Math.sqrt(r()) * 108, x = w / 2 + Math.cos(a) * d, y = w / 2 + Math.sin(a) * d, l = 13 + r() * 11, v = 130 + Math.floor((i / 210) * 110 + r() * 10);
     g.save(); g.translate(x, y); g.rotate(a + (r() - 0.5) * 1.6); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(-l * 0.5, 0); g.quadraticCurveTo(0, -l * 0.42, l * 0.6, 0); g.quadraticCurveTo(0, l * 0.42, -l * 0.5, 0); g.fill();
     g.strokeStyle = `rgba(90,90,90,.5)`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-l * 0.4, 0); g.lineTo(l * 0.5, 0); g.stroke(); g.restore();
   }
