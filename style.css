@@ -23,6 +23,8 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #title header p { font-size: 20px; margin: 22px 0; }
 #title #controls { font-size: 16px; margin: 20px 0 0; line-height: 1.8; }
 .keys span { display: inline-block; margin-right: 14px; } .keys b { color: var(--accent); } #thumbs, .touch .keys { display: none; } .touch #thumbs { display: block; }
+body:not(.regent) .regent-only { display: none !important; }
+#who { display: flex; gap: 8px; margin: 0 0 14px; } #who button { padding: 10px 16px; border: 2px solid transparent; background: #0b0a1c99; } #who button[aria-pressed="true"] { border-color: var(--accent); background: #0b0a1cdd; }
 #realms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .card { text-align: left; padding: 14px 16px; line-height: 1.3; font-weight: 500; font-size: 16px; border: 2px solid transparent; background: #0b0a1c99; }
 .card b { display: block; font-size: 27px; line-height: 1; margin-bottom: 6px; color: var(--c); }

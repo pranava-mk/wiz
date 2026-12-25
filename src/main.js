@@ -8,8 +8,8 @@ import { ELEMENTS, icon, GRAVITY } from './orbs.js';
 import { Fx } from './fx.js';
 import { Foes } from './foes.js';
 import { Spells } from './spells.js';
-import { Bursts, BURSTS } from './bursts.js';
-import { Wizard } from './wizard.js';
+import { Bursts } from './bursts.js';
+import { Wizard, LOOKS } from './wizard.js';
 import { input, initInput, held, hit, press, endStep } from './input.js';
 import { music, setMuted, tone, hiss, chord, thump, riser, slowIn, footstep, ambience, muffle, audioState, HIT } from './audio.js';
 const { clamp, damp, rand, TAU, R } = K;
@@ -88,7 +88,7 @@ const G = {
   },
   wardHit(w, kind) {
     const e = ELEMENTS[w.kind], p = new THREE.Vector3(w.x, w.y + 4.5, w.z);
-    if (kind !== w.kind) { if (wardHint <= 0) { wardHint = 1.5; G.ui.number(p.x, p.y + 1.5, p.z, `Needs ${e.name.toLowerCase()}`, e.tint, true); tone(180, 0.15, { type: 'triangle', to: 140, volume: 0.1 }); } return; }
+    if (kind !== w.kind) { if (wardHint <= 0) { wardHint = 1.5; G.ui.number(p.x, p.y + 1.5, p.z, `Needs ${LOOKS[who].powers[w.kind].toLowerCase()}`, e.tint, true); tone(180, 0.15, { type: 'triangle', to: 140, volume: 0.1 }); } return; }
     w.charge++; G.fx.shell(p, e.tint, 3 + w.charge, 0.5); G.fx.burst(p, e.tint, 26, { speed: 8, size: 0.6 }); chord([523, 659, 784].map(f => f * (1 + w.charge * 0.122)), 0.05, 0.08);
     if (w.charge < e.hits) return;
     w.awake = true; G.energy(25); G.slow(0.3, 0.5); G.post(p, 1.2); G.fx.flare(p, e.tint, 14, 0.6); G.fx.circle(_w.set(w.x, w.y + 0.3, w.z), UP, e.tint, 9, 2.2); thump(0.8, 30, 0.8); G.addScore(500); player.hp = Math.min(100, player.hp + 35); G.fx.shell(p, e.tint, 22, 1.1); G.fx.ring(_w.set(w.x, w.y, w.z), e.tint, 2, 26, 1.2); G.fx.burst(p, e.tint, 120, { speed: 18, size: 0.9, life: 1.3 }); G.fx.light(p, e.tint, 400, 2); G.shake(0.5);
@@ -100,8 +100,12 @@ const G = {
 };
 window.wiz = G;                                             // for the curious, and for tests
 G.fx = new Fx(scene); G.foes = new Foes(G); G.spells = new Spells(G);
-const wizard = new Wizard(scene); wizard.select(0); wizard.light = G.fx.lights[0].l; view.kick = 0;
-const bursts = new Bursts(G); G.bursts = bursts; wizard.onStep = side => { footstep(realmIndex); if (G.realm.def.flat) return; const p = player.p; G.fx.burst(_v.set(p.x + Math.cos(player.yaw) * 0.12 * side, p.y + 0.1, p.z), DUST[realmIndex], 2, { dust: true, speed: 0.9, size: 0.5, life: 0.5, up: 0.7, alpha: 0.28, grow: 1 }); };
+view.kick = 0; let who = save.who === 1 ? 1 : 0, wizard; const cast_ = [];                    // the two characters; each is built when first chosen
+function become(i) {
+  if (wizard) wizard.visible = false; who = i; if (!cast_[i]) { const w = cast_[i] = new Wizard(scene, i); w.light = G.fx.lights[0].l; if (w.aura) w.aura.fx = G.fx; w.onStep = steps; }
+  wizard = cast_[i]; wizard.visible = true; wizard.cape.fresh = true; wizard.select(G.spells.selected); store.set({ who: i });
+}
+const bursts = new Bursts(G); G.bursts = bursts; function steps(side) { footstep(realmIndex); if (G.realm.def.flat) return; const p = player.p; G.fx.burst(_v.set(p.x + Math.cos(player.yaw) * 0.12 * side, p.y + 0.1, p.z), DUST[realmIndex], 2, { dust: true, speed: 0.9, size: 0.5, life: 0.5, up: 0.7, alpha: 0.28, grow: 1 }); }
 const DUST = ['#a89a78', '#5a4440', '#8080b0', '#d8ccb4'].map(c => new THREE.Color(c)), hits = { n: 0, t: 0 }, burst = { t: 0, kind: 0 };
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), RED = new THREE.Color('#ff5a78');
 let state = 'title', realmIndex = 0, travel = 0, travelTo = 0, spawnT = 0, bossIn = 0, portalOpen = false, hurtFlash = 0, wardHint = 0, runTime = 0, burnT = 0;
@@ -183,6 +187,10 @@ document.querySelectorAll('.card').forEach((c, i) => c.addEventListener('click',
 $('spells').innerHTML = ELEMENTS.map((e, i) => `<button class="spell" style="--c:${e.color}" aria-label="${e.name}"><kbd>${i + 1}</kbd>${icon(i)}<span>${e.name}</span></button>`).join('');
 const slots = [...document.querySelectorAll('.spell')]; slots.forEach((s, i) => s.addEventListener('pointerdown', () => select(i)));
 function select(i) { G.spells.selected = i; wizard.select(i); slots.forEach((s, k) => s.setAttribute('aria-pressed', k === i)); document.documentElement.style.setProperty('--el', ELEMENTS[i].color); $('burst').querySelector('i').innerHTML = icon(i); if (state === 'playing') { G.fx.circle(_v.copy(player.p).setY(player.p.y + 0.15), UP, ELEMENTS[i].tint, 1.7, 0.6); } tone(500 + i * 90, 0.07, { type: 'triangle', volume: 0.05 }); }
+$('who').innerHTML = LOOKS.map((l, i) => `<button data-who="${i}">${l.name}</button>`).join('');
+G.regent = () => who === 1;
+const pickWho = i => { become(i); document.querySelectorAll('.spell').forEach((b, k) => { b.setAttribute('aria-label', LOOKS[i].powers[k]); b.lastElementChild.textContent = LOOKS[i].powers[k]; }); document.body.classList.toggle('regent', i === 1); document.querySelectorAll('#who button').forEach((b, k) => b.setAttribute('aria-pressed', k === i)); };
+document.querySelectorAll('#who button').forEach((b, i) => b.addEventListener('click', () => { pickWho(i); tone(i ? 196 : 523, 0.5, { type: 'triangle', to: i ? 98 : 784, volume: 0.12 }); G.fx.burst(_v.copy(player.p).setY(player.p.y + 1.2), i ? ELEMENTS[GRAVITY].tint : G.accent, 60, { speed: 6, size: 0.4 }); }));
 const resume = () => { show('playing'); lock(); endStep(); };
 $('play').addEventListener('click', start); $('again').addEventListener('click', start); $('resume').addEventListener('click', resume); $('quit').addEventListener('click', home); $('home').addEventListener('click', home);
 let muted = !!save.muted; const setSound = v => { muted = v; setMuted(v); store.set({ muted: v }); $('mute').textContent = `Sound: ${v ? 'off' : 'on'}`; }; setSound(muted); $('mute').addEventListener('click', () => setSound(!muted));
@@ -194,7 +202,7 @@ initInput(canvas, {
     if (code === 'KeyM') setSound(!muted);
     if (state === 'playing') { if (code === 'Escape' || code === 'KeyP') pause(); else if (/^Digit[1-5]$/.test(code)) select(+code[5] - 1); }
     else if (state === 'paused') { if (code === 'Escape' || code === 'KeyP') resume(); }
-    else if (state === 'title') { if (code === 'ArrowRight' || code === 'ArrowLeft') choose((realmIndex + (code === 'ArrowRight' ? 1 : 3)) % 4); else if ((code === 'Enter' || code === 'Space') && !document.activeElement?.matches('button')) start(); }
+    else if (state === 'title') { if (code === 'KeyC') document.querySelectorAll('#who button')[1 - who].click(); else if (code === 'ArrowRight' || code === 'ArrowLeft') choose((realmIndex + (code === 'ArrowRight' ? 1 : 3)) % 4); else if ((code === 'Enter' || code === 'Space') && !document.activeElement?.matches('button')) start(); }
     else if ((code === 'Enter' || code === 'Space') && !document.activeElement?.matches('button')) start();
   },
 });
@@ -238,7 +246,7 @@ function hud(dt) {
 const thing = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function release() {                                          // pay the ring, start the burst film
   if (player.energy < 100 || burst.t > 0) return; const k = G.spells.selected; player.energy = 0; burst.t = 1.5; burst.kind = k; player.inv = Math.max(player.inv, 3); player.v.set(0, Math.max(player.v.y, 3.2), 0); player.yaw = view.yaw + Math.PI; player.face = 1.5; cine.kind = '';
-  banner(`${ELEMENTS[k].name} burst`, BURSTS[k], 1.5); riser(1.35, 0.3); slowIn(); G.fx.circle(_v.copy(player.p).setY(player.p.y + 0.2), UP, ELEMENTS[k].tint, 5, 0.9); G.fx.light(_v.setY(player.p.y - 0.4), ELEMENTS[k].tint, 26, 0.5);
+  banner(`${LOOKS[who].powers[k]} burst`, LOOKS[who].bursts[k], 1.5); riser(1.35, 0.3); slowIn(); G.fx.circle(_v.copy(player.p).setY(player.p.y + 0.2), UP, ELEMENTS[k].tint, 5, 0.9); G.fx.light(_v.setY(player.p.y - 0.4), ELEMENTS[k].tint, 26, 0.5);
 }
 function aim() {                                             // what the crosshair rests on
   camera.getWorldDirection(_f); const o = camera.position, from = view.now + 0.6; let best = 95, foe = null;
@@ -358,7 +366,7 @@ function frame(now) {
   for (const h of hearts) if (h.t > 0) { h.m.rotation.y += dt * 2.5; }
   G.realm.tick(dt); G.foes.draw(dt); G.spells.draw(dt); K.world.uPlayer.value.copy(player.p);
   const turn = Math.atan2(Math.sin(player.yaw - (view.was ?? player.yaw)), Math.cos(player.yaw - (view.was ?? player.yaw))) / Math.max(dt, 0.004); view.was = player.yaw; wizard.turn = damp(wizard.turn, turn, 8, dt); wizard.visible = true;
-  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z) });
+  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z), h: floorAt });
   if ((state === 'over' && player.hp <= 0) || (view.now < 1.6 && state !== 'title' && !view.film)) wizard.visible = false;
   const l = wizard.light; l.position.copy(wizard.tip); l.position.y += 0.9; l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 3 + wizard.castT * 9 + (burst.t > 0 ? 4 : 0);
   const key = G.fx.lights[1]; if (state === 'title') { key.l.color.set('#fff1dc'); key.power = 9; key.l.position.set(camera.position.x + Math.cos(player.yaw) * 1.6, player.p.y + 3.1, camera.position.z - Math.sin(player.yaw) * 1.6); }   // a soft key light for the portrait
@@ -386,8 +394,9 @@ function look(real) {                                         // everything the 
 }
 const shaftAt = new THREE.Vector2();
 addEventListener('resize', resize);
-G.debug = { time: K.time, player, view, realms, step, enterRealm, finish, bossDown, renderer, get state() { return state; }, get quality() { return quality; }, get portalOpen() { return portalOpen; }, realm: () => realmIndex, post, tempo, burst, cine, wizard, bursts, audio: audioState, release, get frames() { return frames; }, get beat() { return beat; } };
+G.debug = { time: K.time, player, view, realms, step, enterRealm, finish, bossDown, renderer, get state() { return state; }, get quality() { return quality; }, get portalOpen() { return portalOpen; }, realm: () => realmIndex, post, tempo, burst, cine, get wizard() { return wizard; }, become, get who() { return who; }, bursts, audio: audioState, release, get frames() { return frames; }, get beat() { return beat; } };
 // Open on the first realm that is not free yet.
+pickWho(who);
 enterRealm([0, 1, 2, 3].find(i => !G.cleared.has(i)) ?? 0); select(0); drawCards(); resize(); slow = 1 / 60;
 $('loading').remove();
 renderer.setAnimationLoop(frame);

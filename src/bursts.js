@@ -4,7 +4,6 @@ import * as K from './kit.js';
 import { ELEMENTS, FIRE, WATER, WIND, EARTH, GRAVITY, makeOrb } from './orbs.js';
 import { HIT, hiss, tone, thump, riser } from './audio.js';
 const { rand, TAU, damp, smooth } = K, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-export const BURSTS = ['Starfall', 'Tidal Crown', 'Tempest Eye', 'Worldbreaker', 'Event Horizon'];
 
 const swirl = (color, body) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: K.time, uA: { value: 0 }, uC: { value: new THREE.Color(color) } }, vertexShader: 'varying vec2 vU; varying vec3 vN,vV; void main(){ vU=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-mv.xyz; gl_Position=projectionMatrix*mv; }', fragmentShader: `uniform float uT,uA; uniform vec3 uC; varying vec2 vU; varying vec3 vN,vV; ${K.GLSL_NOISE} void main(){ float f=1.-abs(dot(normalize(vN),normalize(vV))); ${body} }` });
 

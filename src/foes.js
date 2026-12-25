@@ -85,7 +85,7 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
 export class Foes {
   constructor(G) {
-    this.G = G; this.pools = {}; this.list = []; this.boss = null; this.waves = [];
+    this.G = G; this.pools = {}; this.list = []; this.boss = null; this.waves = []; this.turned = [];
     this.shots = Array.from({ length: 48 }, () => {
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 2), new THREE.MeshBasicMaterial()), halo = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
       m.add(halo); m.visible = false; G.scene.add(m);
@@ -93,7 +93,8 @@ export class Foes {
     });
   }
   clear() {
-    for (const f of this.list) { f.alive = false; this.G.scene.remove(f.group); }
+    for (const f of [...this.list, ...this.turned]) { f.alive = false; f.turned = 0; this.G.scene.remove(f.group); }
+    this.turned = [];
     for (const s of this.shots) { s.t = 0; s.m.visible = false; }
     this.list = []; this.boss = null; this.waves = [];
   }
@@ -104,7 +105,7 @@ export class Foes {
     if (!f) pool.push(f = buildFoe(i, type));
     const scale = 1 + G.cleared.size * 0.22;
     f.max = f.hp = type === 'boss' ? 950 * (1 + G.cleared.size * 0.3) : (f.fly ? 42 : 62) * scale;
-    Object.assign(f, { alive: true, burn: 0, wet: 0, freeze: 0, stun: 0, held: 0, flash: 0, born: 0, cool: rand(0.8, 2), wind: 0, side: rand() < 0.5 ? 1 : -1, phase: rand(TAU), pattern: 0, tick: 0, attack: null, speed: f.boss ? 4.6 : rand(5.2, 6.8) + G.cleared.size * 0.3 });
+    Object.assign(f, { alive: true, turned: 0, burn: 0, wet: 0, freeze: 0, stun: 0, held: 0, flash: 0, born: 0, cool: rand(0.8, 2), wind: 0, side: rand() < 0.5 ? 1 : -1, phase: rand(TAU), pattern: 0, tick: 0, attack: null, speed: f.boss ? 4.6 : rand(5.2, 6.8) + G.cleared.size * 0.3 });
     f.v.set(0, 0, 0); f.p.set(x, G.realm.h(x, z) + f.fly, z); f.group.position.copy(f.p); f.group.scale.setScalar(0.01); G.scene.add(f.group); this.list.push(f);
     const c = G.accent; _v.set(x, G.realm.h(x, z), z);
     G.fx.ring(_v, c, 0.4, f.boss ? 12 : 3.4, 0.8); _v.y += 1; G.fx.burst(_v, c, f.boss ? 90 : 16, { speed: f.boss ? 14 : 5, size: 0.6, up: 3 });
@@ -119,7 +120,7 @@ export class Foes {
     }
   }
   threat() {
-    const P = this.G.player.p; for (const s of this.shots) if (s.t > 0) { _v.copy(P).sub(s.m.position); _v.y += 1; const d = _v.length(); if (d < 4.6 && _v.dot(s.v) > 0) return true; }
+    const P = this.G.player.p; for (const s of this.shots) if (s.t > 0 && !s.ally) { _v.copy(P).sub(s.m.position); _v.y += 1; const d = _v.length(); if (d < 4.6 && _v.dot(s.v) > 0) return true; }
     for (const f of this.list) { const d = Math.hypot(P.x - f.p.x, P.z - f.p.z); if (f.boss ? (f.attack === 'rush' && d < 9) || (f.attack === 'slam' && f.wind < 0.35 && d < 12) : (f.wind > 0 && !f.fly || f.bite > 0) && d < 4.6) return true; }
     return this.waves.some(w => Math.abs(Math.hypot(P.x - w.x, P.z - w.z) - w.r) < 3);
   }
@@ -127,7 +128,7 @@ export class Foes {
 
   // Apply a spell hit. Elements react with the state a creature is already in.
   strike(f, kind, base, dir = null) {
-    if (!f.alive) return;
+    if (!f.alive || (kind === GRAVITY && this.G.regent() && this.turn(f))) return;
     const { G } = this, weak = G.realm.def.weak.includes(kind), slow = f.boss ? 0.4 : 1, c = this.center(f);
     let m = weak ? 1.8 : G.realm.def.resist.includes(kind) ? 0.45 : 1, label = weak ? 'Weak' : '', big = false;
     if (f.held > 0 && kind !== GRAVITY) m *= 1.4;
@@ -152,7 +153,7 @@ export class Foes {
     this.damage(f, base * m, ELEMENTS[kind].tint, label, big || weak);
   }
   damage(f, amount, color, label = '', big = false) {
-    if (!f.alive || f.born < 0.4) return;
+    if (!f.alive || f.turned > 0 || f.born < 0.4) return;
     f.hp -= amount; f.flash = 1; this.center(f); this.G.energy(Math.min(amount, 90) * 0.075); this.G.combo(amount);
     if (amount > 8) { f.jolt = 1; ding(big ? 0.75 : 1 + Math.random() * 0.25); _v.copy(f.c).lerp(this.G.camera.position, Math.min(0.3, f.r / 8)); this.G.fx.flare(_v, color, big ? 3.4 : 2, 0.14); if (big) this.G.stop(0.045); }
     this.G.ui.number(f.c.x, f.c.y + f.r + 0.4, f.c.z, label ? `${label} ${Math.round(amount)}` : Math.round(amount), color, big);
@@ -166,10 +167,43 @@ export class Foes {
     hiss(f.boss ? 1.6 : 0.3, { from: 1200, to: 60, volume: f.boss ? 0.5 : 0.22 }); tone(f.boss ? 90 : 300, f.boss ? 1.4 : 0.22, { type: 'sawtooth', to: 40, volume: 0.1 });
     G.killed(f);
   }
-  shoot(from, dir, speed, damage = 9) {
+  // Reversal: the Regent's gravity turns a creature. It fights for the player, then crumbles. Guardians resist it.
+  turn(f) {
+    if (f.boss || f.turned > 0 || f.born < 0.9 || this.turned.length >= 5) return false;
+    const { G } = this; this.list.splice(this.list.indexOf(f), 1); this.turned.push(f); Object.assign(f, { turned: 16, burn: 0, wet: 0, freeze: 0, stun: 0.7, held: 0, wind: 0, bite: 0, cool: 0.8, flash: 1, jolt: 1 }); f.v.set(0, 7, 0);
+    const c = this.center(f); _w.set(f.p.x, G.realm.h(f.p.x, f.p.z) + 0.2, f.p.z); G.fx.circle(_w, UP, TURNED, 3.2, 1.3); G.fx.shell(c, TURNED, 3.4, 0.5); G.fx.flare(c, TURNED, 5, 0.3); G.fx.burst(c, TURNED, 34, { speed: 7, size: 0.5, up: 4 }); G.fx.burst(c, SHADE, 14, { dust: true, speed: 3, size: 1.6, life: 1.1, up: 2, alpha: 0.5, grow: 1 });
+    tone(110, 0.9, { type: 'sawtooth', to: 440, volume: 0.09 }); chord([311, 370, 466], 0.07, 0.07); G.ui.number(c.x, c.y + f.r + 0.6, c.z, 'Reversed', TURNED, true); G.killed(f); return true;
+  }
+  crumble(f) {
+    const c = this.center(f); f.alive = false; f.turned = 0; this.turned.splice(this.turned.indexOf(f), 1); this.G.scene.remove(f.group); this.G.fx.shatter(c, SHADE, 9, 7, 0.45); this.G.fx.burst(c, TURNED, 26, { speed: 6, size: 0.45, up: 3 }); hiss(0.4, { from: 900, to: 80, volume: 0.16 });
+  }
+  serve(f, dt) {
+    const { G } = this, P = G.player.p; f.born += dt; f.phase += dt; f.turned -= dt; f.stun -= dt; if (f.turned <= 0) return this.crumble(f);
+    let prey = null, near = 1e9; for (const o of this.list) { const q = Math.hypot(o.p.x - f.p.x, o.p.z - f.p.z) - o.r; if (q < near && o.born > 0.5) { near = q; prey = o; } }
+    const to = prey ? prey.p : P, dx = to.x - f.p.x, dz = to.z - f.p.z, d = Math.hypot(dx, dz) || 0.01, gap = prey ? near : d; let mx = 0, mz = 0; const nx = dx / d, nz = dz / d;
+    if (f.stun <= 0) {
+      const turn = Math.atan2(dx, dz) - f.yaw; f.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8); f.cool -= dt;
+      if (!prey) { const go = d > 5 + f.r ? 1 : 0; mx = nx * go; mz = nz * go; }
+      else if (f.fly) { const want = gap > 14 ? 1 : gap < 7 ? -1 : 0; mx = nx * want - nz * f.side * 0.6; mz = nz * want + nx * f.side * 0.6; if (f.cool <= 0 && gap < 26) { f.cool = 1.3; f.side *= -1; this.shoot(this.center(f), _v.copy(this.center(prey, _w)).sub(f.c), 22, 20, true); tone(300, 0.2, { type: 'square', to: 700, volume: 0.03 }); } }
+      else { if (gap > 1.2) { mx = nx; mz = nz; } if (gap < 3.4 && f.cool <= 0) { f.cool = 1.1; f.bite = 0.35; f.v.x += nx * 15; f.v.z += nz * 15; } if (f.bite > 0) { f.bite -= dt; if (gap < 1.6) { f.bite = 0; prey.v.x += nx * 7; prey.v.z += nz * 7; this.damage(prey, 28, TURNED); } } }
+    }
+    for (const o of this.turned) if (o !== f) { const ox = f.p.x - o.p.x, oz = f.p.z - o.p.z, q = Math.hypot(ox, oz) || 0.1, min = f.r + o.r + 0.4; if (q < min) { mx += ox / q * (min - q); mz += oz / q * (min - q); } }
+    this.move(f, mx, mz, f.speed * 1.35, f.stun <= 0, dt);
+  }
+  // One step over the ground, shared by both sides.
+  move(f, mx, mz, speed, active, dt) {
+    const { G } = this, realm = G.realm, drag = Math.exp(-(f.fly ? 2.4 : 4) * dt); f.v.multiplyScalar(drag);
+    if (f.held > 0) { mx *= 0.15; mz *= 0.15; }
+    f.p.x += (mx * speed + f.v.x) * dt; f.p.z += (mz * speed + f.v.z) * dt;
+    if (!(f.boss && realm.index === 3)) G.collide(f.p, f.boss ? 1.6 : 0.8, f.fly > 0);
+    const lim = K.R - 2, out = Math.hypot(f.p.x, f.p.z); if (out > lim) { f.p.x *= lim / out; f.p.z *= lim / out; }
+    const gy = Math.max(realm.h(f.p.x, f.p.z), realm.liquidY - 0.3) + f.fly + (f.fly ? Math.sin(f.phase * 2) * 0.35 : 0); f.p.y = damp(f.p.y, gy, 10, dt);
+    f.moving = active ? Math.min(1, Math.hypot(mx, mz)) : 0;
+  }
+  shoot(from, dir, speed, damage = 9, ally = false) {
     const s = this.shots.find(e => e.t <= 0); if (!s) return;
-    s.m.position.copy(from); s.v.copy(dir).normalize().multiplyScalar(speed); s.t = 4.5; s.damage = damage; s.m.visible = true;
-    s.m.material.color.set(this.G.realm.def.orb).multiplyScalar(2.2); s.halo.material.color.set(this.G.realm.def.orb);
+    s.m.position.copy(from); s.v.copy(dir).normalize().multiplyScalar(speed); s.t = 4.5; s.damage = damage; s.ally = ally; s.m.visible = true;
+    const c = ally ? TURNED : this.G.realm.def.orb; s.m.material.color.set(c).multiplyScalar(2.2); s.halo.material.color.set(c);
   }
 
   update(dt) {
@@ -200,19 +234,15 @@ export class Foes {
         if (f.bite > 0) { f.bite -= dt; if (d < 1.9 && Math.abs(P.p.y - f.p.y) < 2) { f.bite = 0; G.hurt(12, f.p); } }
       }
       for (const o of this.list) if (o !== f) { const ox = f.p.x - o.p.x, oz = f.p.z - o.p.z, q = Math.hypot(ox, oz) || 0.1, min = f.r + o.r + 0.4; if (q < min) { mx += ox / q * (min - q); mz += oz / q * (min - q); } }
-      const drag = Math.exp(-(f.fly ? 2.4 : 4) * dt); f.v.multiplyScalar(drag);
-      if (f.held > 0) { mx *= 0.15; mz *= 0.15; }
-      f.p.x += (mx * speed + f.v.x) * dt; f.p.z += (mz * speed + f.v.z) * dt;
-      if (!(f.boss && realm.index === 3)) G.collide(f.p, f.boss ? 1.6 : 0.8, f.fly > 0);
-      const lim = K.R - 2, out = Math.hypot(f.p.x, f.p.z); if (out > lim) { f.p.x *= lim / out; f.p.z *= lim / out; }
-      const gy = Math.max(realm.h(f.p.x, f.p.z), realm.liquidY - 0.3) + f.fly + (f.fly ? Math.sin(f.phase * 2) * 0.35 : 0); f.p.y = damp(f.p.y, gy, 10, dt);
-      f.moving = active ? Math.min(1, Math.hypot(mx, mz)) : 0;
+      this.move(f, mx, mz, speed, active, dt);
     }
+    for (const f of [...this.turned]) this.serve(f, dt);
     // Enemy orbs.
     for (const s of this.shots) if (s.t > 0) {
       s.t -= dt; s.m.position.addScaledVector(s.v, dt);
       const p = s.m.position; let gone = s.t <= 0 || p.y < realm.h(p.x, p.z) || G.blocked(p.x, p.z, 0.1, p.y);
-      if (Math.hypot(p.x - P.p.x, p.z - P.p.z) < 0.85 && p.y > P.p.y - 0.2 && p.y < P.p.y + 2.4) { gone = true; G.hurt(s.damage, p); }
+      if (s.ally) { for (const f of this.list) if (this.center(f).distanceTo(p) < f.r + 0.5) { gone = true; this.damage(f, s.damage, TURNED); break; } }
+      else if (Math.hypot(p.x - P.p.x, p.z - P.p.z) < 0.85 && p.y > P.p.y - 0.2 && p.y < P.p.y + 2.4) { gone = true; G.hurt(s.damage, p); }
       if (gone) { s.t = 0; s.m.visible = false; G.fx.burst(p, s.halo.material.color, 6, { speed: 4, size: 0.4, life: 0.35 }); }
     }
     // Shock waves along the ground: jump over them.
@@ -250,7 +280,7 @@ export class Foes {
   }
 
   draw(dt) {
-    for (const f of this.list) {
+    for (const f of [...this.list, ...this.turned]) {
       const s = K.smooth(0, 0.9, f.born), crouch = f.wind > 0 && !f.fly && !f.boss ? 0.78 : 1; f.group.position.copy(f.p);
       f.group.scale.set(s * (2 - crouch), s * crouch, s * (2 - crouch)); f.group.rotation.y = f.yaw + (f.held > 0 ? Math.sin(f.phase * 9) * 0.5 : 0);
       const still = f.freeze > 0 ? 0 : 1; f.gait = (f.gait ?? 0) + dt * still * (f.fly ? 13 : f.swing === 'z' ? 3.5 : f.boss ? 5 : 11) * (f.swing === 'z' ? 1 : f.moving ?? 0);
@@ -260,6 +290,7 @@ export class Foes {
       const e = f.material.emissive.setScalar(0);
       if (f.freeze > 0) e.copy(ICE).multiplyScalar(0.55); else if (f.held > 0) e.copy(HELD).multiplyScalar(0.8); else if (f.burn > 0) e.copy(BURN).multiplyScalar(0.3 + Math.sin(f.phase * 20) * 0.12); else if (f.wet > 0) e.copy(WET).multiplyScalar(0.8);
       if (f.wind > 0) { e.r += 0.35; }
+      if (f.turned > 0) { e.copy(TURNED).multiplyScalar((0.42 + Math.sin(f.phase * 5) * 0.1) * (f.turned < 3 ? 0.4 + 0.6 * Math.abs(Math.sin(f.turned * 5)) : 1)); if (dt > 0 && Math.random() < dt * 16) { const c = this.center(f), r = f.r; this.G.fx.dust.add(c.x + rand(-r, r), c.y + rand(-r, r), c.z + rand(-r, r), 0, rand(0.8, 1.8), 0, SHADE, rand(0.5, 0.9), 0.8, { alpha: 0.5, grow: 0.7 }); this.G.fx.glow.add(c.x + rand(-r, r), c.y + rand(-r, r), c.z + rand(-r, r), 0, rand(1, 2.4), 0, TURNED, rand(0.15, 0.4), 0.7); } }
       e.lerp(WHITE, f.flash * 0.75);
       if (dt > 0) {
         const c = this.center(f), r = f.r;
@@ -271,3 +302,4 @@ export class Foes {
   }
 }
 const _color = new THREE.Color();
+const TURNED = new THREE.Color('#a566ff'), SHADE = new THREE.Color('#0c0718'); const UP = new THREE.Vector3(0, 1, 0);

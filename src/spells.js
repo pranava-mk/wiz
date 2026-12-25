@@ -40,7 +40,7 @@ export class Spells {
         if (e.i === WIND) { _dir.copy(s.v).setY(0).normalize(); G.foes.strike(f, WIND, e.damage, _dir); G.fx.shell(p, e.tint, 2, 0.3); HIT[WIND](); } else end = true;   // wind passes through
       }
     }
-    for (const o of G.foes.shots) if (o.t > 0 && o.m.position.distanceTo(p) < e.size + 0.8) { o.t = 0; o.m.visible = false; G.fx.burst(o.m.position, e.tint, 10, { speed: 6, size: 0.5, life: 0.4 }); }
+    for (const o of G.foes.shots) if (o.t > 0 && !o.ally && o.m.position.distanceTo(p) < e.size + 0.8) { o.t = 0; o.m.visible = false; G.fx.burst(o.m.position, e.tint, 10, { speed: 6, size: 0.5, life: 0.4 }); }
     for (const w of realm.wards) if (!w.awake && Math.hypot(p.x - w.x, p.z - w.z) < 2.1 && p.y > w.y && p.y < w.y + 7) { G.wardHit(w, e.i); end = true; }
     for (const o of realm.props) if (!o.dead && o.p.distanceTo(p) < 1 + e.size) { if (e.i === WIND) { if (!s.hit.has(o)) { s.hit.add(o); o.v.addScaledVector(s.v, 0.55); o.v.y += 7; o.thrown = 2; } } else end = true; }
     if (end) this.impact(s);

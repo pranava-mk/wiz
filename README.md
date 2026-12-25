@@ -42,6 +42,13 @@ Then open <http://localhost:8000>. You can also put the folder on any static hos
 
 On a touch screen, the left thumb moves, the right thumb aims, and buttons do the other actions.
 
+### Characters
+
+Select a character on the title screen, or push `C` there.
+
+- **The Mage** uses the five elements.
+- **The Umbral Regent** floats above a dark sea, with shadow clouds and the five orbs around them. The powers are the same elements with other names: Ashfire, Blackwater, Gravewind, Ruinstone and Reversal. Reversal is gravity that also turns creatures. A turned creature fights for you for 16 seconds. You can have five at the same time. Guardians resist it.
+
 ### Bursts
 
 Each hit fills the ring. When the ring is full, push `R`. The selected element sets the burst.
@@ -84,7 +91,7 @@ The game draws approximately 60 frames each second, also on faster screens. It d
 | `src/spells.js` | Cast, flight and impact of orbs, and loose objects |
 | `src/orbs.js` | Values and shaders of the five elements |
 | `src/bursts.js` | The five elemental bursts |
-| `src/wizard.js` | The player model: skeleton, animation and cloth |
+| `src/wizard.js` | The two characters: skeleton, animation and cloth |
 | `src/sculpt.js` | Makes smooth meshes from blended shapes |
 | `src/textures.js` | Surface textures, made at start |
 | `src/post.js` | Bloom, light shafts, focus blur, color and distortion |
