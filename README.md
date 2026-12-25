@@ -1,0 +1,70 @@
+# Wiz
+
+Wiz is a 3D wizard game that runs in a web browser. You throw five types of orb in four realms.
+
+![The Sylvan Deep](docs/forest.png)
+
+| Realm | Setting | Guardian | Weak to |
+| --- | --- | --- | --- |
+| The Sylvan Deep | Elven forest | The Hollow Stag | Fire |
+| Emberfall | Lava land | The Cinder Colossus | Water |
+| Neon Arcana | Cyberpunk city | Warden Zero | Earth |
+| The Halcyon Isles | Sky temple | The Blind Seraph | Gravity, Fire |
+
+## Start the game
+
+The game has no build step and no dependencies to install. It uses JavaScript modules, thus it needs a web server.
+
+```sh
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. You can also put the folder on any static host.
+
+## How to play
+
+1. Find the wardstones. A marker shows the direction, the distance and the necessary element.
+2. Hit each wardstone with its element until it wakes.
+3. Defeat the guardian that comes.
+4. Go into the portal to the next realm. Free all four realms to win.
+
+| Control | Action |
+| --- | --- |
+| `W` `A` `S` `D` | Move |
+| Mouse | Aim. Hold the left button to cast |
+| `1` to `5`, or wheel | Select fire, water, wind, earth or gravity |
+| Right button | Cast gravity |
+| `Space` | Jump. Push again in the air for a second jump |
+| `Shift` | Blink |
+| `Esc` or `P` | Pause |
+| `M` | Sound on or off |
+
+On a touch screen, the left thumb moves, the right thumb aims, and buttons do the other actions.
+
+### Reactions
+
+| Do this | Result |
+| --- | --- |
+| Water and fire | Steam burst: damage to all near creatures |
+| Water, then wind | The creature freezes |
+| Earth on a frozen creature | Shatter: very high damage |
+| Fire, then wind | Firestorm: the fire spreads |
+| Gravity | Pulls creatures and objects together. Held creatures take more damage |
+| Fire on a loose object | The object explodes |
+| Wind on a loose object | The object flies, and explodes when it hits a creature |
+
+## Code
+
+| File | Contents |
+| --- | --- |
+| `src/main.js` | Loop, player, camera, rules, screens |
+| `src/realms.js` | Terrain, scenery, sky and light of the four realms |
+| `src/foes.js` | Creatures, guardians and elemental states |
+| `src/spells.js` | Cast, flight and impact of orbs, and loose objects |
+| `src/orbs.js` | Values and shaders of the five elements |
+| `src/wizard.js` | The player model |
+| `src/fx.js` | Particles, blasts, decals and lights |
+| `src/kit.js` | Geometry, noise and material functions |
+| `src/audio.js`, `src/input.js` | Sound synthesis and controls |
+
+All models, textures and sounds are made in code. The `vendor` folder holds three.js 0.180 (MIT) and two fonts (SIL Open Font License).

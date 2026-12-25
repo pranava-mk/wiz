@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiz</title>
+<meta name="description" content="A 3D wizard adventure in the browser: five elements, four realms, four guardians.">
+<meta name="claude:search" content="Wiz is a 3D third-person wizard action game. The player throws fire, water, wind, earth and gravity orbs, wakes wardstones and beats a guardian in each of four realms: an elven forest, a lava land, a cyberpunk city and floating sky islands. Works with keyboard and mouse or touch.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body class="title">
+<canvas id="view"></canvas>
+<div id="hurt"></div>
+
+<div id="hud">
+  <div id="where"><b id="realm-name"></b><span id="goal"></span></div>
+  <div id="points"><b id="score">0</b><span>Best <span id="best">0</span></span></div>
+  <div id="boss" hidden><span id="boss-name"></span><div class="bar"><i id="boss-hp"></i></div></div>
+  <div id="cross"></div>
+  <div id="marks"></div>
+  <div id="numbers"></div>
+  <div id="toast" role="status"></div>
+  <div id="foot">
+    <div class="bar" id="life"><i id="hp"></i></div>
+    <div id="spells"></div>
+  </div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="pads"><button id="t-blink">Blink</button><button id="t-jump">Jump</button><button id="t-cast">Cast</button></div>
+  <button id="t-pause" aria-label="Pause">II</button>
+</div>
+
+<main id="title" class="screen">
+  <header>
+    <h1>Wiz</h1>
+    <p>Throw five elements across four realms. Wake the wardstones, then face what guards them.</p>
+    <button id="play" class="big">Enter the realm</button>
+    <p id="controls" class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim and cast</span><span><b>1–5</b> element</span><span><b>Space</b> jump twice</span><span><b>Shift</b> blink</span></p>
+    <p id="thumbs">Left thumb moves. Right thumb aims. Hold Cast.</p>
+  </header>
+  <nav id="realms" aria-label="Realms"></nav>
+</main>
+
+<div id="paused" class="screen panel"><div>
+  <h2>Paused</h2>
+  <div class="row"><button id="resume" class="big">Resume</button><button id="quit">Leave the realm</button><button id="mute">Sound: on</button></div>
+  <dl>
+    <dt>Water, then Fire</dt><dd>Steam burst hits everything near</dd>
+    <dt>Water, then Wind</dt><dd>Freezes a creature solid</dd>
+    <dt>Earth on frozen</dt><dd>Shatters for huge damage</dd>
+    <dt>Fire, then Wind</dt><dd>Firestorm spreads the flames</dd>
+    <dt>Gravity</dt><dd>Drags creatures and objects together. Held creatures take more damage</dd>
+    <dt>Loose objects</dt><dd>Fire sets them off. Wind and gravity throw them</dd>
+  </dl>
+  <p class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim, hold to cast</span><span><b>1–5 or wheel</b> element</span><span><b>Right click</b> gravity</span><span><b>Space</b> jump</span><span><b>Shift</b> blink</span><span><b>Esc</b> pause</span><span><b>M</b> sound</span></p>
+</div></div>
+
+<div id="over" class="screen panel"><div>
+  <h2 id="over-title"></h2>
+  <p id="over-detail"></p>
+  <div class="row"><button id="again" class="big">Rise again</button><button id="home">Choose a realm</button></div>
+</div></div>
+
+<div id="fade"></div>
+<div id="loading">Opening the realm…</div>
+<script type="module" src="src/main.js"></script>
+<script>
+  if (location.protocol === 'file:') document.getElementById('loading').textContent = 'Wiz needs a web server. In this folder run: python3 -m http.server';
+</script>
+</body>
+</html>
