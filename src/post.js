@@ -25,12 +25,13 @@ export class Post {
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832, R=1.1, s=0.; vec2 rad=min(R/(z*inv),vec2(.16));
       for(int i=0;i<9;i++){ float k=(float(i)+.6)/9., a=j+float(i)*2.4; vec2 q=v+vec2(cos(a),sin(a))*rad*.5*k; vec3 o=P(q,Z(q))-p; float D=dot(o,o); s+=max(dot(o,n)-.02*z*.1-.015,0.)/(D+.06)*smoothstep(R*R*1.6,0.,D); }
       float a=clamp(1.-s*.34,0.,1.); gl_FragColor=vec4(vec3(mix(a,1.,smoothstep(40.,70.,z))),1.); }`); this.shade = target();
-    this.final = pass({ ao: null, ap: new THREE.Vector2(),  t: null, b: null, b2: null, r: null, d: null, px: new THREE.Vector2(), time: 0, exposure: 1, bloom: 0.09, rays: 0.5, slow: 0, zoom: 0, hurt: 0, bars: 0, flash: 0, dof: 0, focus: 8, aspect: 1, tint: new THREE.Color('#fff'), lift: new THREE.Color('#000'), sat: 1.1, wave: new THREE.Vector4(0.5, 0.5, 0, 0) }, `
-      uniform sampler2D t,b,b2,r,d,ao; uniform vec2 px,ap; uniform float time,exposure,bloom,rays,slow,zoom,hurt,bars,flash,dof,focus,aspect,sat; uniform vec3 tint,lift; uniform vec4 wave; varying vec2 v;
+    this.final = pass({ ao: null, ap: new THREE.Vector2(),  t: null, b: null, b2: null, r: null, d: null, px: new THREE.Vector2(), time: 0, exposure: 1, heat: 0, bloom: 0.09, rays: 0.5, slow: 0, zoom: 0, hurt: 0, bars: 0, flash: 0, dof: 0, focus: 8, aspect: 1, tint: new THREE.Color('#fff'), lift: new THREE.Color('#000'), sat: 1.1, wave: new THREE.Vector4(0.5, 0.5, 0, 0) }, `
+      uniform sampler2D t,b,b2,r,d,ao; uniform vec2 px,ap; uniform float time,exposure,heat,bloom,rays,slow,zoom,hurt,bars,flash,dof,focus,aspect,sat; uniform vec3 tint,lift; uniform vec4 wave; varying vec2 v;
       vec3 tone(vec3 x){ const float P=1.,a=1.05,m=.24,l=.38,c=1.28; float l0=((P-m)*l)/a,S0=m+l0,S1=m+a*l0,C2=(a*P)/(P-S1); vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2; vec3 T=m*pow(x/m,vec3(c)),L=m+a*(x-m),S=P-(P-S1)*exp(-(C2*(x-S0))/P); return T*w0+L*w1+S*w2; }
       float hash(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
       void main(){ vec2 u=v, c=v-.5; float rr=dot(c,c);
       if(wave.w>0.){ vec2 q=(v-wave.xy)*vec2(aspect,1.); float l=length(q); float k=smoothstep(.13,0.,abs(l-wave.z))*wave.w; u-=normalize(q+1e-5)*k*.035/vec2(aspect,1.); }
+      if(heat>0.){ float hd=110./(1100.-texture2D(d,v).r*1099.9); u+=vec2(sin(v.y*120.-time*6.+sin(v.x*34.+time*2.)*1.6),.5*sin(v.x*80.+time*4.))*heat*smoothstep(18.,110.,hd)*smoothstep(.85,.5,v.y); }   // hot air over lava
       vec3 col; float ab=(slow*.006+hurt*.006)*(.3+rr*3.);
       if(zoom>.01){ col=vec3(0.); for(int i=0;i<7;i++) col+=texture2D(t,u-c*zoom*rr*.55*float(i)/7.).rgb; col/=7.; }
       else { vec3 m=texture2D(t,u).rgb; if(ab>.0004){ m.r=texture2D(t,u+c*ab*2.).r; m.b=texture2D(t,u-c*ab*2.).b; } vec3 n=texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb; vec3 sh=m+(m-n*.25)*.30; col=clamp(sh,m*.6,m*1.4+.02); }
