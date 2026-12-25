@@ -25,7 +25,7 @@ const LIFE = [
 export class Bosses {
   constructor(G) {
     this.G = G; this.zones = []; this.beams = []; this.lines = []; this.pools = []; this.wakes = new Wakes(G.scene); this.bolts = new Bolts(G.scene); this.tether = new Tether(G.scene);
-    this.lobs = null; this.hue = C3('#fff'); this.dim = C3('#fff');
+    this.lobs = null; this.hue = C3('#c08050'); this.dim = C3('#20140c');
   }
   clear() { this.zones = []; this.beams = []; this.lines = []; this.pools = []; for (const l of this.lobs ?? []) { l.t = -1; l.m.visible = false; } this.wakes.clear(); this.bolts.clear(); this.tether.hide(); }
   begin(f) {
@@ -108,7 +108,7 @@ export class Bosses {
     G.slash.crack(x, z, o.r * 0.95, this.dim, h, 3); G.fx.shatter(at, SOIL, 22, 13, 0.14); G.fx.light(at, this.hue, 60, 5); G.slash.sparks(at, UP, f.armed ? WILL : SPARK, 18, 18); G.post(at, 1.1); G.shake(0.9); thump(1, 24, 0.9); sound('quake', 0.6); this.dust(x, z, 26, 14, o.r * 0.35); if (f.armed) for (let i = 0; i < 4; i++) { const a = rand(TAU), r = o.r * rand(0.6, 1.1); this.bolts.bolt(at, _a.set(x + Math.cos(a) * r, h(x + Math.cos(a) * r, z + Math.sin(a) * r) + 0.2, z + Math.sin(a) * r), 0.13, rand(0.16, 0.34), 0.14); }
     f.live.push({ t: 0.09, dmg: o.dmg, push: 17, test: p => Math.hypot(p.x - x, p.z - z) < o.r + 0.2 && this.high() < 3 }); if (o.wave) G.foes.waves.push({ x, z, r: o.r * 0.6, puff: 0, end: 27 }); if (o.fiss) this.fissure(f, { n: 1, spread: 0, len: 24, dmg: 24 }, S, C); if (o.pool && f.armed) this.pool(x, z, 2.6, 7);
   }
-  nova(f, o) { const { G } = this, c = G.foes.center(f).clone(), y = G.realm.h(f.p.x, f.p.z); G.fx.shell(c, this.dim, o.r, 0.5); G.fx.flare(c, this.hue, 14, 0.35); G.fx.light(c, this.hue, 220, 3); G.post(c, 2); G.shake(o.soft ? 0.6 : 1.1); thump(1, 24, 1); sound(o.soft ? 'whoosh' : 'fire', 0.9, { rate: 0.6 }); this.dust(f.p.x, f.p.z, 30, o.r * 1.7, 2); if (!o.soft) { G.fx.shatter(c, SOIL, 16, 16, 0.14); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + rand(0.5); this.bolts.bolt(c, _a.set(f.p.x + Math.cos(a) * o.r, y + rand(0.2, 2), f.p.z + Math.sin(a) * o.r), 0.2, rand(0.2, 0.42), 0.12); } } f.live.push({ t: 0.12, dmg: o.dmg, push: o.soft ? 24 : 18, test: p => Math.hypot(p.x - f.p.x, p.z - f.p.z) < o.r }); }
+  nova(f, o) { const { G } = this, c = G.foes.center(f).clone(), y = G.realm.h(f.p.x, f.p.z); G.fx.flare(c, this.hue, 8, 0.25); G.fx.light(c, this.hue, 220, 3); G.post(c, 2); G.shake(o.soft ? 0.6 : 1.1); thump(1, 24, 1); sound(o.soft ? 'whoosh' : 'fire', 0.9, { rate: 0.6 }); this.dust(f.p.x, f.p.z, 30, o.r * 1.7, 2); if (!o.soft) { G.fx.shatter(c, SOIL, 16, 16, 0.14); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + rand(0.5); this.bolts.bolt(c, _a.set(f.p.x + Math.cos(a) * o.r, y + rand(0.2, 2), f.p.z + Math.sin(a) * o.r), 0.2, rand(0.2, 0.42), 0.12); } } f.live.push({ t: 0.12, dmg: o.dmg, push: o.soft ? 24 : 18, test: p => Math.hypot(p.x - f.p.x, p.z - f.p.z) < o.r }); }
   // The warning glint, on the very edge that will strike. Red and slow: this one takes hold.
   gleam(f, o) { const { G } = this; const p = o.by ? f.points[o.by].b : f.rig.world(_a.set(...o.at), f); G.fx.flare(p, o.red ? DANGER : GOLD, o.red ? 7 : 4.5, o.red ? 0.42 : 0.26); if (o.red) { G.fx.light(p, DANGER, 60, 5); sound('anvil', 0.4, { rate: 1.5 }); } sound('steel', 0.3, { rate: o.red ? 0.9 : 1.3, fade: 0.4 }); }
   roar(f) { const { G } = this, c = G.foes.center(f).clone(); roar(0.85, 0.9); scream(0.42, 2.6, 0.3); G.post(c, 2); G.shake(1.1); this.dust(f.p.x, f.p.z, 30, 20, 1); f.breath = 1; }

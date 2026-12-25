@@ -16,7 +16,7 @@ const COLOR = `float mt=vK.x, wt=vK.y, coat=0., ember=0.;
 const GLOW = `{ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), a=cross(sy,normal), b=cross(normal,sx); float dt=dot(sx,a); normal=normalize(abs(dt)*normal-sign(dt)*BUMP*(dot(dOff,dFdx(vDp))*-a+dot(dOff,dFdy(vDp))*-b)); }
   vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); float facing=1.-max(dot(nw,toEye),0.); vec3 sky=min(env(reflect(-toEye,nw)),vec3(1.6));
   totalEmissiveRadiance+=sky*(mt*(.10+.5*facing*facing)*mix(vec3(1.),diffuseColor.rgb*3.,.5)+wt*(.015+.2*pow(facing,4.)))*(.25+lum);
-  totalEmissiveRadiance+=diffuseColor.rgb*sky*(.22+1.1*facing*facing*facing);   // a little sky on the shade side, so that the shape always reads
+  totalEmissiveRadiance+=diffuseColor.rgb*sky*(.42+1.3*facing*facing*facing);   // a little sky on the shade side, so that the shape always reads
   totalEmissiveRadiance+=diffuseColor.rgb*vK.z*8.*uFlow;
   if(coat>0.){ vec3 p=vDp*1.7; float n=abs(vn3(p+vec3(0.,uTime*1.7,0.))-.5)+abs(vn3(p*2.3-vec3(uTime*2.6,0.,0.))-.5)*.5, on=step(.45,vn2(vec2(uTime*3.,floor(vDp.y*.7)))); totalEmissiveRadiance+=vec3(1.7,.04,.07)*smoothstep(.055,.0,n)*coat*(.35+on*1.7); }
   if(ember>0.) totalEmissiveRadiance+=uHot*ember*ember*3.;`;

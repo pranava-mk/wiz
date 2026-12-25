@@ -161,7 +161,7 @@ function bossDown(f) {
   const first = !G.cleared.has(realmIndex); G.cleared.add(realmIndex); store.set({ cleared: [...G.cleared] });
   for (const o of [...G.foes.list]) G.foes.kill(o);
   for (const s of G.foes.shots) { s.t = 0; s.m.visible = false; }
-  G.foes.waves = []; G.foes.boss = null; G.mind.clear(); G.arena.leave(true); fell('God felled'); bursts.clear(); G.shake(1.2); G.slow(0.16, 2.1); play('fall', 2.3, f.p); toll(49, 0.6); say(LANDS[realmIndex].fall, true, 6); for (let i = 0; i < 4; i++) dropHeart(_v.set(f.p.x + rand(-4, 4), 0, f.p.z + rand(-4, 4)));
+  G.foes.waves = []; G.foes.boss = null; G.mind.clear(); G.arena.leave(true); fell('God felled'); bursts.clear(); G.shake(1.2); G.slow(0.16, 2.1); play('fall', 5, f.p); toll(49, 0.6); say(LANDS[realmIndex].fall, true, 6); for (let i = 0; i < 4; i++) dropHeart(_v.set(f.p.x + rand(-4, 4), 0, f.p.z + rand(-4, 4)));
   if (G.cleared.size === 4) { winIn = 8; return; }
   portalOpen = true; travelTo = [0, 1, 2, 3].map(k => (realmIndex + 1 + k) % 4).find(k => !G.cleared.has(k)); const to = REALMS[travelTo];
   { const { x, z } = G.arena.A; portal.position.set(x, G.realm.h(x, z) + 3, z); G.exit = portal.position; } portal.visible = true; portal.scale.setScalar(0.01); portalMaterial.uniforms.uA.value.set(to.accent); portalMaterial.uniforms.uB.value.set(to.sky.uMid); portalRing.material.color.set(to.accent).multiplyScalar(2.2);
@@ -401,8 +401,8 @@ function placeCamera(dt) {
   } else if (cine.kind && state === 'playing') {
     const k = cine.t / cine.life, c = cine.at;
     if (cine.kind === 'arrive') { const a = view.yaw + 2.4 * (1 - ease(k)), r = 34 * (1 - ease(k)) + 7, y = 21 * (1 - ease(k)) ** 1.3 + 2.4; _v.set(p.x + Math.sin(a) * r, 0, p.z + Math.cos(a) * r); _v.y = Math.max(p.y + y, floorAt(_v.x, _v.z) + 2); _w.set(p.x, p.y + 2 + (1 - k) * 2, p.z); blend = 1 - ease(clamp((k - 0.72) / 0.28, 0, 1)); fov = 50; }
-    if (cine.kind === 'boss') { const a = Math.atan2(p.x - c.x, p.z - c.z) + 0.7 - k * 0.5, r = 15 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 1.5 + k * 2.5, floorAt(_v.x, _v.z) + 0.8); _w.set(c.x, c.y + 5.6, c.z); blend = Math.min(ease(Math.min(1, k * 6)), 1 - ease(clamp((k - 0.86) / 0.14, 0, 1))); fov = 50; }
-    if (cine.kind === 'fall') { const a = Math.atan2(cine.from.x - c.x, cine.from.z - c.z) + k * 0.8, r = 17 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 3.5, floorAt(_v.x, _v.z) + 1); _w.set(c.x, c.y + 4.5, c.z); blend = Math.min(ease(Math.min(1, k * 7)), 1 - ease(clamp((k - 0.84) / 0.16, 0, 1))); fov = 46; }
+    if (cine.kind === 'boss') { const a = Math.atan2(p.x - c.x, p.z - c.z) + 0.7 - k * 0.5, r = 15 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 1.5 + k * 2.5, floorAt(_v.x, _v.z) + 0.8); _w.set(c.x, c.y + 4.7, c.z); blend = Math.min(ease(Math.min(1, k * 6)), 1 - ease(clamp((k - 0.86) / 0.14, 0, 1))); fov = 50; }
+    if (cine.kind === 'fall') { const a = Math.atan2(cine.from.x - c.x, cine.from.z - c.z) + k * 0.8, r = 17 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 3.5, floorAt(_v.x, _v.z) + 1); _w.set(c.x, c.y + 4 - k * 1.8, c.z); blend = Math.min(ease(Math.min(1, k * 7)), 1 - ease(clamp((k - 0.84) / 0.16, 0, 1))); fov = 46; }
     cine.t += dt; if (cine.t >= cine.life) cine.kind = '';
   }
   if (blend > 0) { _q.copy(camera.quaternion); const at = camera.position.clone(); camera.position.copy(_v); camera.lookAt(_w); _q.slerp(camera.quaternion, blend); camera.position.lerpVectors(at, _v, blend); camera.quaternion.copy(_q); fov = K.lerp(lens, fov, blend); }
