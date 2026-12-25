@@ -8,7 +8,7 @@ const { clamp, damp, lerp, smooth, noise2, TAU } = K, V = (x = 0, y = 0, z = 0) 
 
 // ---------------------------------------------------------------- the surface of a creature
 // aK of a vertex: metal, wet, glow, will. uWill: how far the black armor has grown. uGone: how much has gone to ash. uFlow: brightness of what glows.
-const HEAD = 'uniform float uWill,uGone,uFlow; uniform vec3 uHot; varying vec4 vK;';
+const HEAD = 'uniform float uWill,uGone,uFlow; uniform vec3 uFill; uniform vec3 uHot; varying vec4 vK;';
 const COLOR = `float mt=vK.x, wt=vK.y, coat=0., ember=0.;
   if(uGone>0.){ float g=vn3(vDp*1.6)*.6+vn3(vDp*5.)*.4-(vDp.y*.05); float e=g-(uGone*1.5-.45); if(e<0.) discard; ember=smoothstep(.16,.0,e); diffuseColor.rgb*=smoothstep(-.1,.5,e)*.8+.1; }
   float rust=smoothstep(.42,.75,lum+(vn2(vDp.xy*2.3+vDp.z)-.5)*.9); diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*vec3(1.25,.72,.42),diffuseColor.rgb*1.25,rust),mt*.75);
@@ -17,11 +17,12 @@ const GLOW = `{ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), a=cross(s
   vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); float facing=1.-max(dot(nw,toEye),0.); vec3 sky=min(env(reflect(-toEye,nw)),vec3(1.6));
   totalEmissiveRadiance+=sky*(mt*(.10+.5*facing*facing)*mix(vec3(1.),diffuseColor.rgb*3.,.5)+wt*(.015+.2*pow(facing,4.)))*(.25+lum);
   totalEmissiveRadiance+=diffuseColor.rgb*sky*(.42+1.3*facing*facing*facing);   // a little sky on the shade side, so that the shape always reads
+  totalEmissiveRadiance+=diffuseColor.rgb*uFill*(.35+.65*nw.y*nw.y+1.6*facing*facing)*(1.-vK.z);   // dark lands: moonlight that only the bodies get
   totalEmissiveRadiance+=diffuseColor.rgb*vK.z*8.*uFlow;
   if(coat>0.){ vec3 p=vDp*1.7; float n=abs(vn3(p+vec3(0.,uTime*1.7,0.))-.5)+abs(vn3(p*2.3-vec3(uTime*2.6,0.,0.))-.5)*.5, on=step(.45,vn2(vec2(uTime*3.,floor(vDp.y*.7)))); totalEmissiveRadiance+=vec3(1.7,.04,.07)*smoothstep(.055,.0,n)*coat*(.35+on*1.7); }
   if(ember>0.) totalEmissiveRadiance+=uHot*ember*ember*3.;`;
 export function hide(texture = 'bark', { scale = 0.42, bump = 0.55, grain = 0.8 } = {}) {
-  const m = K.litMaterial({ surface: () => detail[texture], scale, grain, local: true, gloss: 0, soft: 0.2, key: `hide-${texture}${scale}${bump}`, color: COLOR, glow: GLOW.replaceAll('BUMP', bump.toFixed(2)) }), base = m.onBeforeCompile, u = m.userData.u = { uWill: { value: 0 }, uGone: { value: 0 }, uFlow: { value: 1 }, uHot: { value: new THREE.Color('#ff5a1a') } };
+  const m = K.litMaterial({ surface: () => detail[texture], scale, grain, local: true, gloss: 0, soft: 0.2, key: `hide-${texture}${scale}${bump}`, color: COLOR, glow: GLOW.replaceAll('BUMP', bump.toFixed(2)) }), base = m.onBeforeCompile, u = m.userData.u = { uWill: { value: 0 }, uGone: { value: 0 }, uFlow: { value: 1 }, uHot: { value: new THREE.Color('#ff5a1a') }, uFill: { value: new THREE.Color(0, 0, 0) } };
   m.onBeforeCompile = s => { base(s); Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aK; varying vec4 vK;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\n vWp=(modelMatrix*vec4(transformed,1.)).xyz; vK=aK;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`); };
   return m;
 }

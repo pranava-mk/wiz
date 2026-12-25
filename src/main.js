@@ -427,7 +427,7 @@ function frame(now) {
   if (burst.t > 0 && state === 'playing') { burst.t -= real; const e = ELEMENTS[burst.kind]; player.p.y += real * 0.35; for (let i = 0; i < 3; i++) { const a = rand(TAU), r = rand(2.6, 4.5); G.fx.glow.add(player.p.x + Math.cos(a) * r, player.p.y + rand(-0.2, 2.6), player.p.z + Math.sin(a) * r, -Math.cos(a) * r * 9, rand(5, 14), -Math.sin(a) * r * 9, e.tint, rand(0.15, 0.4), 0.09); } if (burst.t <= 0) { burst.t = 0; flash = 0.85; G.shake(0.9); view.kick = 1.4; bursts.release(burst.kind); player.inv = Math.max(player.inv, 1.2); } }
   if (state === 'playing') { bank += dt; for (let n = 0; bank >= STEP && n < 10 && state === 'playing'; n++) { step(STEP); endStep(); bank -= STEP; } if (bank > STEP) bank = 0; } else { bank = 0; endStep(); }
   placeCamera(state === 'paused' || state === 'map' ? 0 : real); camera.updateMatrixWorld();
-  if (portal.visible) { portal.scale.setScalar(damp(portal.scale.x, 1, 3, dt)); portal.lookAt(camera.position.x, portal.position.y, camera.position.z); }
+  if (portal.visible && cine.kind !== 'fall') { portal.scale.setScalar(damp(portal.scale.x, 1, 3, dt)); portal.lookAt(camera.position.x, portal.position.y, camera.position.z); }
   for (const h of hearts) if (h.t > 0) { h.m.rotation.y += dt * 2.5; }
   G.realm.tick(dt); G.realm.cull(real, camera.position); G.foes.draw(dt); G.quests.draw(dt); G.slash.update(dt); G.arena.draw(dt); G.spells.draw(dt); G.rites.update(dt); G.gore.update(dt, real); K.world.uPlayer.value.copy(player.p);
   const turn = Math.atan2(Math.sin(player.yaw - (view.was ?? player.yaw)), Math.cos(player.yaw - (view.was ?? player.yaw))) / Math.max(dt, 0.004); view.was = player.yaw; wizard.turn = damp(wizard.turn, turn, 8, dt); wizard.visible = true;

@@ -9,11 +9,12 @@ import { ding, thump, scream, squelch, sound, chant, roar } from './audio.js';
 const { TAU, rand, damp } = K;
 
 // Every kind is built once; each creature of a kind shares the mesh data and has its own bones and its own surface.
+const FILL = ['#1c1a16', '#2a2220', '#8a8a98', '#1c1e20'];
 const built = new Map(), FLIES = [2.7, 2.7, 2.6, 2.8];
 const bodyOf = (realm, type, named) => { const key = `${realm}${type}${named}`; if (!built.has(key)) { const s = type === 'boss' ? GODS[realm] : named ? crowned(BROOD[realm][type]) : BROOD[realm][type]; built.set(key, build(s)); } return built.get(key); };
 function buildFoe(realm, type, named = '') {
   const boss = type === 'boss', b = bodyOf(realm, type, named), material = hide('bark', boss ? b.spec.surface : { scale: 0.8, bump: 0.35 }), rig = new Rig(b, material), group = new THREE.Group(), fly = type === 'shooter' ? FLIES[realm] : 0;
-  group.add(rig.mesh); rig.size = new Float32Array(b.names.length).fill(1); const limbs = boss ? [] : b.limbs.map(l => { const g = new THREE.Group(), m = new THREE.Mesh(l.geometry, material); g.add(m); return { g, i: l.bone }; });
+  material.userData.u.uFill.value.set(FILL[realm]); group.add(rig.mesh); rig.size = new Float32Array(b.names.length).fill(1); const limbs = boss ? [] : b.limbs.map(l => { const g = new THREE.Group(), m = new THREE.Mesh(l.geometry, material); g.add(m); return { g, i: l.bone }; });
   return {
     type, realm, named, group, rig, u: material.userData.u, limbs, material, fly, boss, r: boss ? 2.6 : fly ? 0.95 : 1.05, mid: boss ? [3.7, 4.1, 4.4, 4.2][realm] : fly ? 0 : 1.25,
     p: new THREE.Vector3(), v: new THREE.Vector3(), c: new THREE.Vector3(), alive: false, dead: 0, hp: 1, max: 1, jolt: 0,
@@ -55,7 +56,7 @@ export class Foes {
     let f = pool.find(e => !e.alive && !e.dead && !this.list.includes(e));
     if (!f) pool.push(f = buildFoe(i, type, named));
     const scale = 1 + G.cleared.size * 0.22;
-    f.max = f.hp = type === 'boss' ? 5200 * (1 + G.cleared.size * 0.3) * (1 - 0.1 * G.quests.weak(i)) : (f.fly ? 64 : 105) * scale * life;
+    f.max = f.hp = type === 'boss' ? 9000 * (1 + G.cleared.size * 0.3) * (1 - 0.1 * G.quests.weak(i)) : (f.fly ? 64 : 105) * scale * life;
     f.r0 ??= f.r; f.mid0 ??= f.mid; f.r = f.r0 * size; f.mid = f.mid0 * size; Object.assign(f, { name, size, elite: !!name, camp: null, lost: false, sleep: 0, lift: 0, vy: 0, tumble: 0, moves: 0, bite: 0, jolt: 0, dead: 0, dying: null, mood: null, rose: 0, base: undefined, alive: true, turned: 0, raged: false, burn: 0, cuts: 0, bleed: 0, freeze: 0, stun: 0, held: 0, flash: 0, born: 0, cool: rand(0.8, 2), wind: 0, side: rand() < 0.5 ? 1 : -1, phase: rand(TAU), pattern: 0, tick: 0, attack: null, speed: f.boss ? 4.6 : rand(5.2, 6.8) + G.cleared.size * 0.3 + (name ? 0.8 : 0) });
     f.v.set(0, 0, 0); f.p.set(x, G.realm.h(x, z) + f.fly, z); f.group.position.copy(f.p); f.group.scale.setScalar(0.01); G.scene.add(f.group); this.list.push(f); f.rig.settle(); f.rig.size.fill(1); f.u.uGone.value = f.boss ? 0 : 1; f.u.uWill.value = 0; f.u.uFlow.value = 1;
     const c = G.accent; _v.set(x, G.realm.h(x, z), z);
@@ -116,7 +117,7 @@ export class Foes {
   // A death: a limb or two come off, the rest falls in its own way and goes to ash.
   kill(f) {
     const { G } = this; f.alive = false; this.list.splice(this.list.indexOf(f), 1); const c = this.center(f).clone(); f.dead = 0.001; f.down = false; f.wind = f.bite = 0; f.sleep = 0; this.fallen.push(f); if (f.boss) { squelch(2.6); for (let i = 0; i < 9; i++) { const a = rand(TAU); G.gore.spray(c, _u.set(Math.cos(a), 0.5, Math.sin(a)), 3); } G.gore.stain(f.p.x, f.p.z, 7, 60); G.fx.shatter(c, GORE, 30, 13, 0.13); if (f.p.distanceTo(G.player.p) < 16) G.gore.splash(3); G.mind.fell(f); } else this.sever(f); f.burn > 0 && G.spells.pyre(c, f.boss ? 5 : 1.5, 2.2);
-    G.fx.shell(c, GORE, f.boss ? 16 : 2.6, f.boss ? 1.1 : 0.3); if (f.boss) { G.fx.flare(c, G.accent, 18, 0.5); G.post(c, 1.8); thump(1, 22, 1.6); G.fx.light(c, RED, 400); scream(0.42, 3.2, 0.3); scream(0.63, 2.4, 0.2); } else { G.fx.light(c, RED, 50); if (Math.random() < 0.7) scream(f.fly ? 1.5 : 0.85, 0.5, 0.09); }
+    if (!f.boss) G.fx.shell(c, GORE, 2.6, 0.3); if (f.boss) { G.fx.flare(c, G.accent, 9, 0.35); G.post(c, 1.8); thump(1, 22, 1.6); G.fx.light(c, RED, 140); scream(0.42, 3.2, 0.3); scream(0.63, 2.4, 0.2); } else { G.fx.light(c, RED, 50); if (Math.random() < 0.7) scream(f.fly ? 1.5 : 0.85, 0.5, 0.09); }
     G.killed(f);
   }
   sever(f) {
