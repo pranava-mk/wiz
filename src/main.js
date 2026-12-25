@@ -19,9 +19,10 @@ import { Melee, RANKS } from './melee.js';
 import { Quests } from './quests.js';
 import { Bosses } from './bosses.js';
 import { Arena } from './arena.js';
+import { Will } from './will.js';
 import { GameMap } from './map.js';
 import { input, initInput, held, hit, press, endStep } from './input.js';
-import { music, setMuted, thump, riser, slowIn, footstep, ambience, muffle, audioState, scream, squelch, toll, sound, omen, whisper, select as pickSound, full as fullSound, tick as tickSound, relic, roar, warm } from './audio.js';
+import { music, setMuted, thump, riser, slowIn, footstep, ambience, muffle, audioState, scream, squelch, toll, sound, omen, whisper, select as pickSound, full as fullSound, tick as tickSound, relic, roar, warm, gear } from './audio.js';
 const { clamp, damp, rand, TAU, R } = K;
 
 const $ = id => document.getElementById(id);
@@ -56,12 +57,13 @@ const view = { yaw: 0, pitch: -0.1, dist: 7, shake: 0, aim: new THREE.Vector3(),
 // Time: hits freeze it for a moment, a perfect dodge and the last blow slow it down.
 const tempo = { now: 1, to: 1, left: 0, stop: 0, witch: 0 }, wave = { at: new THREE.Vector3(), t: 9, power: 0, still: 0 }, cine = { kind: '', t: 0, life: 0, at: new THREE.Vector3(), from: new THREE.Vector3() };
 const G = {
-  scene, camera, player, view,
+  scene, camera, player, view, look: post.u,
   slow(scale, seconds) { if (!calm) { tempo.to = scale; tempo.left = seconds; } }, stop(seconds) { if (!calm) tempo.stop = Math.max(tempo.stop, seconds); },
   post(p, power, still = 0) { if (calm || (power < wave.power * (1 - wave.t * 1.6) && !still)) return; wave.at.copy(p); wave.power = power; wave.t = 0; wave.still = still; },
   energy(n) { if (state === 'playing') player.energy = Math.min(100, player.energy + n * (1 + 0.4 * G.quests.boon.fury)); },
   combo(amount) { if (amount > 8) { hits.n++; hits.t = 2.6; } }, realm: null, cleared: new Set(save.cleared ?? []), accent: new THREE.Color(), score: 0, chain: 0, chainT: 0,
   shake(a) { if (!calm) view.shake = Math.max(view.shake, a); },
+  jab(dir, power) { if (!calm) view.jab.addScaledVector(dir, power * 0.16); },
   addScore(n) { G.score += n; },
   who: () => who, wizard: () => wizard, edge: () => ELEMENTS[G.spells.selected].tint, shade: new THREE.Color('#5a0a14'), high: () => player.p.y - G.realm.h(player.p.x, player.p.z), keep: v => store.set(v), toast: (a, b) => toast(a, b), exit: null,
   might: linked => (1 + 0.12 * G.quests.boon.might) * (linked && melee.linked > 0 ? 1.5 : 1), heal(n) { player.hp = Math.min(G.quests.life, player.hp + n); },
@@ -112,12 +114,12 @@ const G = {
   },
   // Half dead: a god loses its patience.
   rage(f) {
-    const c = G.foes.center(f).clone(); say(LANDS[realmIndex].rage, true, 5); scream(0.38, 2.6, 0.32); scream(0.57, 2, 0.2); thump(1, 24, 1.2); G.slow(0.25, 0.9); G.shake(1.3); G.post(c, 2.2); G.fx.shell(c, GORE, 24, 1); G.fx.ring(f.p, RED, 2, 30, 1); G.mind.rage(f); player.inv = Math.max(player.inv, 2.5); play('boss', 3, f.p); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; G.gore.spray(c, _w.set(Math.cos(a), 0.5, Math.sin(a)), 2.4); }
+    const c = G.foes.center(f).clone(); say(LANDS[realmIndex].rage, true, 5); scream(0.38, 2.6, 0.32); scream(0.57, 2, 0.2); thump(1, 24, 1.2); G.slow(0.25, 0.9); G.shake(1.3); G.post(c, 2.2); G.fx.shell(c, GORE, 24, 1); G.fx.ring(f.p, RED, 2, 30, 1); G.mind.rage(f); G.will.meet(f, 2.8); player.inv = Math.max(player.inv, 2.5); play('boss', 3, f.p); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; G.gore.spray(c, _w.set(Math.cos(a), 0.5, Math.sin(a)), 2.4); }
   },
 };
 window.wiz = G;                                             // for the curious, and for tests
-G.quests = new Quests(G, save.quests); G.fx = new Fx(scene); G.mind = new Bosses(G); G.arena = new Arena(G); G.slash = new Slash(scene); const melee = G.melee = new Melee(null); melee.G = G; G.gore = new Gore(G); G.rites = new Rites(G); G.foes = new Foes(G); G.spells = new Spells(G);
-view.kick = 0; let who = save.who === 1 ? 1 : 0, wizard; const cast_ = [];                    // the two characters; each is built when first chosen
+G.quests = new Quests(G, save.quests); G.fx = Object.assign(new Fx(scene), { camera, post }); G.mind = new Bosses(G); G.arena = new Arena(G); G.slash = Object.assign(new Slash(scene), { marks: G.fx.marks }); const melee = G.melee = new Melee(null); melee.G = G; G.gore = new Gore(G); G.rites = new Rites(G); G.foes = new Foes(G); G.spells = new Spells(G);
+view.kick = 0; view.jab = new THREE.Vector3(); G.will = new Will(G, calm); let who = save.who === 1 ? 1 : 0, wizard; const cast_ = [];                    // the two characters; each is built when first chosen
 function become(i) {
   if (wizard) wizard.visible = false; who = i; setPowers(i); if (!cast_[i]) { const w = cast_[i] = new Wizard(scene, i); w.light = G.fx.lights[0].l; if (w.aura) w.aura.fx = G.fx; w.onStep = steps; }
   wizard = cast_[i]; wizard.visible = true; wizard.cape.fresh = true; wizard.select(G.spells.selected); G.shade.set(i ? '#5a2a9a' : '#8a0a18'); store.set({ who: i });
@@ -149,8 +151,8 @@ function enterRealm(i) {
   const realm = realms[i] ??= buildRealm(i), d = realm.def; realmIndex = i; G.realm = realm; realm.fx = G.fx; scene.add(realm.group);
   if (realm.hologram && !realm.hologramMesh) { const h = realm.hologramMesh = wizard.hologram(realm.hologram); h.scale.setScalar(20); h.position.copy(realm.hologramAt); realm.group.add(h); realm.ticks.push(() => { h.rotation.y = Math.sin(K.time.value * 0.3) * 0.5; h.position.y = 13 + Math.sin(K.time.value * 0.5) * 1.5; }); }
   sky.set(d.sky); scene.fog.color.set(d.fog[0]); scene.fog.near = d.fog[1]; scene.fog.far = d.fog[2]; hemi.color.set(d.hemi[0]); hemi.groundColor.set(d.hemi[1]); hemi.intensity = d.hemi[2]; sun.color.set(d.sun[0]); sun.intensity = d.sun[1];
-  K.rim.value.set(d.rim); K.world.uMoss.value.set(d.moss?.[0] ?? '#333'); K.world.uMossK.value = d.moss?.[1] ?? 0; K.world.uAir.value = d.air ?? 0.4; K.world.uSkyLow.value.set(d.sky.uBot); K.world.uSkyMid.value.set(d.sky.uMid); post.u.exposure.value = d.exposure; post.u.heat.value = d.heat ?? 0; post.u.sat.value = d.sat ?? 1.12; K.world.uSunCol.value.set(d.sun[0]).multiplyScalar(d.sun[1] / 2.6); ambience(state === 'playing' ? i : -1); G.accent.set(d.accent); G.fx.ground = realm.h; document.documentElement.style.setProperty('--accent', d.accent);
-  G.fx.clear(); G.slash.clear(); melee.clear(); G.mind.clear(); G.arena.enter(realm, i); view.lock = null; player.roll = null; player.drink = 0; G.exit = null; G.quests.enter(realm, i); G.map.enter(realm, i); G.foes.clear(); G.spells.clear(); bursts.clear(); G.gore.clear(); silence(); burst.t = 0; hits.t = 0; Object.assign(tempo, { to: 1, left: 0, stop: 0, witch: 0 }); cine.kind = ''; for (const h of hearts) { h.t = 0; h.m.visible = false; }
+  K.rim.value.set(d.rim); K.world.uMoss.value.set(d.moss?.[0] ?? '#333'); K.world.uMossK.value = d.moss?.[1] ?? 0; K.world.uAir.value = d.air ?? 0.4; K.world.uSkyLow.value.set(d.sky.uBot); K.world.uSkyMid.value.set(d.sky.uMid); post.u.exposure.value = d.exposure; post.u.heat.value = d.heat ?? 0; post.u.sat.value = d.sat ?? 1.12; K.world.uSunCol.value.set(d.sun[0]).multiplyScalar(d.sun[1] / 2.6); ambience(state === 'playing' ? i : -1); G.accent.set(d.accent); G.fx.land(realm, DUST[i]); document.documentElement.style.setProperty('--accent', d.accent);
+  G.fx.clear(); G.slash.clear(); melee.clear(); G.mind.clear(); G.arena.enter(realm, i); view.lock = null; player.roll = null; player.drink = 0; G.exit = null; G.quests.enter(realm, i); G.map.enter(realm, i); G.foes.clear(); G.spells.clear(); bursts.clear(); G.gore.clear(); G.will.clear(); silence(); burst.t = 0; hits.t = 0; Object.assign(tempo, { to: 1, left: 0, stop: 0, witch: 0 }); cine.kind = ''; for (const h of hearts) { h.t = 0; h.m.visible = false; }
   for (const w of realm.wards) { w.awake = w.guarded = false; w.charge = w.jolt = 0; w.hp = 130; w.group.rotation.z = Math.cos(w.z) * 0.09; }
   for (const o of realm.props) { o.dead = o.fuse = 0; o.p.set(o.home.x, o.home.y + 0.9, o.home.z); o.v.set(0, 0, 0); o.mesh.visible = true; }
   portalOpen = portal.visible = false; spawnT = 5;
@@ -189,7 +191,7 @@ function start() {
 }
 // After a death: get up at the nearest lit lantern. Broken nails, dead wardens and quests stay as they were.
 function rise() {
-  if (won) return start(); const boss = G.foes.boss; G.foes.clear(); G.mind.clear(); G.arena.leave(false); view.lock = null; player.roll = null; player.drink = 0; G.spells.clear(); bursts.clear(); melee.clear(); hits.n = 0; for (const c of G.quests.L.camps) c.pack = []; let at = { x: 0, z: 0 }, near = 1e9; for (const s of G.quests.L.graves) { const d = Math.hypot(s.x - player.p.x, s.z - player.p.z); if (s.lit && d < near) { near = d; at = s; } }
+  if (won) return start(); const boss = G.foes.boss; G.foes.clear(); G.mind.clear(); G.arena.leave(false); view.lock = null; player.roll = null; player.drink = 0; G.spells.clear(); bursts.clear(); melee.clear(); G.will.clear(); hits.n = 0; for (const c of G.quests.L.camps) c.pack = []; let at = { x: 0, z: 0 }, near = 1e9; for (const s of G.quests.L.graves) { const d = Math.hypot(s.x - player.p.x, s.z - player.p.z); if (s.lit && d < near) { near = d; at = s; } }
   G.score = Math.round(G.score * 0.8); Object.assign(player, { hp: G.quests.life, flask: 4, breath: 100, inv: 2, jumps: 0, blinkCool: 0, burn: 0 }); arrive(boss ? G.arena.stake : at, !!boss); show('playing'); ambience(realmIndex); lock(); endStep(); toast('Again', boss ? 'It is waiting behind the fog' : 'Your work is still done');
 }
 // Stand beside a lantern, on the side that faces the middle of the land.
@@ -342,13 +344,13 @@ function step(dt) {
   if (hit('ShiftLeft', 'ShiftRight')) player.wantRoll = 0.22; player.wantRoll = (player.wantRoll ?? 0) - dt;
   if (player.wantRoll > 0 && player.breath > 4 && !busy && burst.t <= 0) {
     player.wantRoll = 0; player.breath = Math.max(0, player.breath - cost); player.tired = 0.5; player.drink = 0; if (melee.move) melee.cancel(); const saved = player.inv < 0.05 && G.foes.threat(), moving = l > 0.1, dx = moving ? wx / Math.hypot(wx, wz) : -Math.sin(player.yaw), dz = moving ? wz / Math.hypot(wx, wz) : -Math.cos(player.yaw);
-    if (saved && !calm) { const long = G.foes.boss ? 0.7 : 1.5; tempo.witch = long; G.slow(0.25, long); G.energy(12); G.addScore(50); G.post(p, 1); G.ui.number(p.x, p.y + 2.8, p.z, 'Perfect dodge', G.accent, true); sound('suck', 0.3, { rate: 2.6 }); melee.earn(20, 'Dodge'); }
-    if (player.grounded) { player.roll = { t: 0, life: moving ? 0.6 : 0.42, dx, dz, back: !moving }; player.inv = Math.max(player.inv, moving ? 0.42 : 0.26); melee.dash = 0.95; sound('whoosh', 0.5, { rate: 0.8 }); sound('tread', 0.4, { rate: 0.8, delay: 0.16 }); if (!who) sound('chain', 0.1, { rate: 0.9, fade: 0.4 }); G.fx.burst(_v.set(p.x, p.y + 0.2, p.z), DUST[realmIndex], 6, { dust: true, speed: 2.4, size: 0.9, life: 0.7, up: 0.8, alpha: 0.35, grow: 1 }); }
+    if (saved && !calm) { const long = G.foes.boss ? 0.7 : 1.5; tempo.witch = long; G.slow(0.25, long); G.energy(12); G.addScore(50); G.post(p, 1); G.ui.number(p.x, p.y + 2.8, p.z, 'Perfect dodge', G.accent, true); sound('suck', 0.3, { rate: 2.6 }); melee.earn(20, 'Dodge'); G.will.foresee(); }
+    if (player.grounded) { player.roll = { t: 0, life: moving ? 0.6 : 0.42, dx, dz, back: !moving }; player.inv = Math.max(player.inv, moving ? 0.42 : 0.26); melee.dash = 0.95; sound('whoosh', 0.5, { rate: 0.8 }); sound('tread', 0.4, { rate: 0.8, delay: 0.16 }); gear(0.26); if (!who) sound('chain', 0.1, { rate: 0.9, fade: 0.4 }); G.fx.burst(_v.set(p.x, p.y + 0.2, p.z), DUST[realmIndex], 6, { dust: true, speed: 2.4, size: 0.9, life: 0.7, up: 0.8, alpha: 0.35, grow: 1 }); }
     else { player.blink = 1; view.kick = 0.8; player.inv = Math.max(player.inv, 0.3); melee.dash = 0.4; for (let i = 0; i < 12; i++) { const nx = p.x + dx * 0.5, nz = p.z + dz * 0.5; if (G.blocked(nx, nz, 0.5, p.y) || Math.hypot(nx, nz) > R - 2) break; p.x = nx; p.z = nz; p.y = Math.max(p.y, realm.h(nx, nz)); G.fx.glow.add(p.x, p.y + rand(0.2, 2), p.z, 0, rand(1), 0, ELEMENTS[G.spells.selected].tint, rand(0.3, 0.8), 0.5); } v.x = dx * 10; v.z = dz * 10; if (v.y < 0) v.y = 0; sound('whoosh', 0.6, { rate: 1.05 }); sound('breath', 0.3, { rate: 2 }); }
   }
   if (player.roll) { const o = player.roll, k = (o.t += dt * quick) / o.life; if (k >= 1 || (!player.grounded && k > 0.3)) player.roll = null; else { const q = (o.back ? 11 * (1 - k) ** 1.3 : 15.5 * (1 - k) ** 0.55) * quick; v.x = o.dx * q; v.z = o.dz * q; } }
   if (hit('KeyC') && player.flask > 0 && player.drink <= 0 && !player.roll && player.grounded && !(melee.move && melee.t < melee.move.cut)) { if (melee.move) melee.cancel(); player.drink = 1; player.flask--; sound('breath', 0.5, { rate: 1.1 }); } if (player.drink > 0) { const was = player.drink; player.drink -= dt * 1.05; if (was > 0.45 && player.drink <= 0.45) { G.heal(G.quests.life * 0.55); sound('heart', 0.8); sound('choir', 0.25, { rate: 1.12, fade: 1 }); G.fx.burst(_v.set(p.x, p.y + 1.4, p.z), RED, 26, { speed: 2.4, size: 0.3, up: 2.4, life: 1 }); } }
-  if (hit('KeyT')) seek(); if (view.lock && (!view.lock.alive || view.lock.turned > 0 || view.lock.p.distanceTo(p) > 60)) view.lock = null;
+  G.will.step(dt); if (hit('KeyT')) seek(); if (view.lock && (!view.lock.alive || view.lock.turned > 0 || view.lock.p.distanceTo(p) > 60)) view.lock = null;
   if (busy || player.drink > 0) { if (hit('Strike')) melee.press(); } else melee.step(dt, wx, wz);
   player.blink = Math.max(0, player.blink - dt * 7);
   v.y -= realm.def.gravity * dt * (burst.t > 0 ? 0.15 : 1); p.addScaledVector(v, dt); G.collide(p, 0.55, false); G.arena.hold(p);
@@ -408,6 +410,7 @@ function placeCamera(dt) {
   }
   if (blend > 0) { _q.copy(camera.quaternion); const at = camera.position.clone(); camera.position.copy(_v); camera.lookAt(_w); _q.slerp(camera.quaternion, blend); camera.position.lerpVectors(at, _v, blend); camera.quaternion.copy(_q); fov = K.lerp(lens, fov, blend); }
   view.film = damp(view.film ?? 0, blend > 0.3 ? 1 : 0, 9, dt); document.body.classList.toggle('cine', blend > 0.3); setLens(fov, dt);
+  camera.position.add(view.jab); view.jab.multiplyScalar(Math.exp(-13 * dt));
   if (view.shake > 0) { view.shake = Math.max(0, view.shake - dt * 1.7); const s = view.shake ** 2 * 0.32, q = performance.now() / 1000; camera.position.x += Math.sin(q * 61) * s; camera.position.y += Math.sin(q * 73 + 1) * s; camera.rotation.z += Math.sin(q * 53 + 2) * s * 0.1; }
 }
 function setLens(fov, dt) { const f = dt === 1 ? fov : damp(camera.fov, fov, 10, dt); if (Math.abs(f - camera.fov) > 0.01 || camera.userData.aspect !== camera.aspect) { camera.fov = f; camera.userData.aspect = camera.aspect; camera.updateProjectionMatrix(); } }
@@ -425,14 +428,14 @@ function frame(now) {
   // how fast time runs in this frame
   tempo.left -= real; tempo.witch -= real; tempo.stop -= real; tempo.now = damp(tempo.now, tempo.left > 0 ? tempo.to : 1, tempo.left > 0 ? 22 : 7, real); const films = burst.t > 0 ? 0.1 : 1, scale = tempo.stop > 0 ? 0.02 : tempo.now * films;
   const dt = state === 'paused' || state === 'map' ? 0 : state === 'playing' ? real * scale : real; K.time.value += dt;
-  if (burst.t > 0 && state === 'playing') { burst.t -= real; const e = ELEMENTS[burst.kind]; player.p.y += real * 0.35; for (let i = 0; i < 3; i++) { const a = rand(TAU), r = rand(2.6, 4.5); G.fx.glow.add(player.p.x + Math.cos(a) * r, player.p.y + rand(-0.2, 2.6), player.p.z + Math.sin(a) * r, -Math.cos(a) * r * 9, rand(5, 14), -Math.sin(a) * r * 9, e.tint, rand(0.15, 0.4), 0.09); } if (burst.t <= 0) { burst.t = 0; flash = 0.85; G.shake(0.9); view.kick = 1.4; bursts.release(burst.kind); player.inv = Math.max(player.inv, 1.2); } }
+  if (burst.t > 0 && state === 'playing') { burst.t -= real; const e = ELEMENTS[burst.kind]; player.p.y += real * 0.35; for (let i = 0; i < 3; i++) { const a = rand(TAU), r = rand(2.6, 4.5); G.fx.glow.add(player.p.x + Math.cos(a) * r, player.p.y + rand(-0.2, 2.6), player.p.z + Math.sin(a) * r, -Math.cos(a) * r * 9, rand(5, 14), -Math.sin(a) * r * 9, e.tint, rand(0.15, 0.4), 0.09); } if (burst.t <= 0) { burst.t = 0; flash = 0.32; G.shake(0.9); view.kick = 1.4; bursts.release(burst.kind); player.inv = Math.max(player.inv, 1.2); } }
   if (state === 'playing') { bank += dt; for (let n = 0; bank >= STEP && n < 10 && state === 'playing'; n++) { step(STEP); endStep(); bank -= STEP; } if (bank > STEP) bank = 0; } else { bank = 0; endStep(); }
   placeCamera(state === 'paused' || state === 'map' ? 0 : real); camera.updateMatrixWorld();
   if (portal.visible && cine.kind !== 'fall') { portal.scale.setScalar(damp(portal.scale.x, 1, 3, dt)); portal.lookAt(camera.position.x, portal.position.y, camera.position.z); }
   for (const h of hearts) if (h.t > 0) { h.m.rotation.y += dt * 2.5; }
-  G.realm.tick(dt); G.realm.cull(real, camera.position); G.foes.draw(dt); G.quests.draw(dt); G.slash.update(dt); G.arena.draw(dt); G.spells.draw(dt); G.rites.update(dt); G.gore.update(dt, real); K.world.uPlayer.value.copy(player.p);
+  G.realm.tick(dt); G.realm.cull(real, camera.position); G.foes.draw(dt); G.quests.draw(dt); G.slash.update(dt, player.grounded ? player.p.y : undefined); G.arena.draw(dt); G.spells.draw(dt); G.rites.update(dt); G.gore.update(dt, real); K.world.uPlayer.value.copy(player.p);
   const turn = Math.atan2(Math.sin(player.yaw - (view.was ?? player.yaw)), Math.cos(player.yaw - (view.was ?? player.yaw))) / Math.max(dt, 0.004); view.was = player.yaw; wizard.turn = damp(wizard.turn, turn, 8, dt); wizard.visible = true;
-  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', roll: player.roll ? Math.min(1, player.roll.t / player.roll.life) : 0, back: !!player.roll?.back, drink: player.drink, t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z), h: floorAt, fight: !!G.foes.boss || G.foes.list.some(f => !f.sleep && !f.ally && f.p.distanceTo(player.p) < 16), lock: view.lock, dead: state === 'over' && player.hp <= 0 }); melee.trail(); if (state === 'playing') G.map.update(real);
+  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', roll: player.roll ? Math.min(1, player.roll.t / player.roll.life) : 0, back: !!player.roll?.back, drink: player.drink, t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z), h: floorAt, fight: !!G.foes.boss || G.foes.list.some(f => !f.sleep && !f.ally && f.p.distanceTo(player.p) < 16), lock: view.lock, dead: state === 'over' && player.hp <= 0 }); melee.trail(); G.will.draw(state === 'playing' ? dt : 0, real); if (state === 'playing') G.map.update(real);
   if (view.now < 1.6 && state !== 'title' && !view.film) wizard.visible = false;
   const l = wizard.light; l.position.copy(wizard.tip); l.position.y += 0.9; l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 0.06 + wizard.castT * 9 + (burst.t > 0 ? 4 : 0);
   const key = G.fx.lights[1]; if (state === 'title') { key.l.color.set('#fff1dc'); key.power = 9; key.l.position.set(camera.position.x + Math.cos(player.yaw) * 1.6, player.p.y + 3.1, camera.position.z - Math.sin(player.yaw) * 1.6); }   // a soft key light for the portrait
@@ -441,7 +444,7 @@ function frame(now) {
   const d = G.realm.def.sky.uDir; _v.set(d.x, Math.max(d.y, 0.62), d.z).normalize(); K.world.uSunDir.value.copy(_v);
   if (frames % 2 === 0 || sun.userData.realm !== realmIndex) { sun.userData.realm = realmIndex; _r.crossVectors(UP, _v).normalize(); _f.crossVectors(_v, _r); const texel = 76 / 2048, a = player.p.dot(_r), b = player.p.dot(_f); sun.target.position.copy(player.p).addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_f, Math.round(b / texel) * texel - b); sun.position.copy(sun.target.position).addScaledVector(_v, 80); renderer.shadowMap.needsUpdate = true; }
   $('fade').style.opacity = state !== 'playing' ? 0 : travel > 0.6 ? (1.2 - travel) / 0.6 : Math.max(0, travel / 0.6);
-  const fight = state !== 'playing' ? 0 : G.foes.boss ? 1 : Math.min(0.95, G.foes.list.reduce((n, f) => n + (f.sleep || f.p.distanceTo(player.p) > 45 ? 0 : f.elite ? 0.8 : 0.24), 0)); music(real, G.realm.def.song, fight); muffle(state === 'paused' || state === 'map' ? 0.75 : burst.t > 0 ? 0.35 : tempo.now < 0.7 ? 0.65 : 0); hud(dt); look(real);
+  const fight = state !== 'playing' ? 0 : G.foes.boss ? 1 : Math.min(0.95, G.foes.list.reduce((n, f) => n + (f.sleep || f.p.distanceTo(player.p) > 45 ? 0 : f.elite ? 0.8 : 0.24), 0)); music(real, G.realm.def.song, fight, !fight || !G.foes.boss ? 0 : G.foes.boss.raged ? 2 : 1); muffle(state === 'paused' || state === 'map' ? 0.75 : burst.t > 0 ? 0.35 : tempo.now < 0.7 ? 0.65 : 0); hud(dt); look(real);
   // Lower the resolution when the machine cannot keep up. Try to go back up later; if that fails, wait longer before the next try.
   if (document.visibilityState === 'visible' && state === 'playing') {
     slow = damp(slow, Math.min(real, 1 / 24), 0.7, real); calmFor = slow < 1 / 56 ? calmFor + real : 0; sinceChange += real;

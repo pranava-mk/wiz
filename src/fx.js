@@ -1,8 +1,8 @@
 // Particles, blast shells, ground rings, decals, debris and pooled lights.
 // Everything is allocated once and reused.
 import * as THREE from 'three';
-import { TAU, rand, damp, bake, part, ico, MOVING, GLSL_NOISE, time } from './kit.js';
-import { canvas, circleTexture } from './textures.js';
+import { TAU, rand, damp, bake, part, MOVING, world } from './kit.js';
+import { Ground, Beams, Lightning, Blooms, boulder, sight, SOIL, GLSL_AIR, OUT, MIX, SHOCK, SCORCH, WARN, HEAT, SEAL, FIRE, PUSH, FLASH, RITE } from './air.js';
 
 class Particles {
   constructor(scene, max, additive) {
@@ -18,18 +18,18 @@ class Particles {
     }
     this.geometry = g;
     this.material = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uScale: { value: 500 } },
+      ...MIX, uniforms: Object.assign({ uScale: { value: 500 } }, sight),
       vertexShader: `attribute vec4 aColor; attribute float aSize; attribute vec2 aK; varying vec4 vC; varying vec2 vK; varying float vS; uniform float uScale;
         void main(){ vC=aColor; vK=aK; vS=aSize; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
-        gl_PointSize = aSize<=0. ? 0. : min(aSize*uScale/max(-mv.z,.1), ${additive ? 150 : 260}.); }`,
-      // A small light has a white-hot heart that cools with age; a large one is a torn tongue of flame. Smoke is torn by noise and lit from above.
-      fragmentShader: `varying vec4 vC; varying vec2 vK; varying float vS; ${GLSL_NOISE} void main(){ vec2 q=gl_PointCoord-.5; float d=length(q)*2.; if(d>1.) discard;
-        ${additive ? 'float a=pow(1.-d,1.7), heart=pow(1.-d,5.)*(1.-vK.y), big=smoothstep(.18,.42,vS); if(big>0.){ float n=fbm2(vec2(q.x*5.,q.y*3.4+vK.y*2.6)+vK.x), t=length(vec2(q.x*(2.1-q.y*1.9),q.y*1.05))*2.; float w=smoothstep(.82,.12,t+(n-.42)*1.5+vK.y*.35); a=mix(a,w*.85,big); heart=mix(heart,pow(w,3.)*(1.-vK.y)*.7,big); } gl_FragColor=vec4(vC.rgb*(1.+heart*1.4)+vec3(heart*.75),vC.a*a);'
-          : 'float s=sin(vK.x+vK.y*.9), c=cos(vK.x+vK.y*.9); vec2 u=mat2(c,-s,s,c)*q; float n=fbm2(u*3.1+vK.x+vec2(0.,vK.y*.5)); float a=smoothstep(1.,.15,d+(n-.5)*1.1)*smoothstep(vK.y*.62-.12,vK.y*.62+.28,n+.12); if(a<.01) discard; float lit=.62+(n-.45)*1.1-q.y*.75; gl_FragColor=vec4(vC.rgb*max(lit,.18)*1.25,vC.a*a);'}
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`,
+        gl_PointSize = aSize<=0.||aColor.a<.004 ? 0. : min(aSize*uScale/max(-mv.z,.1), ${additive ? 170 : 280}.); }`,
+      // A small light has a white-hot heart that cools with age. A large one is a torn tongue of flame with a dark edge, so that it also reads in daylight.
+      // Smoke is torn by noise and takes the sun on one side.
+      fragmentShader: `varying vec4 vC; varying vec2 vK; varying float vS; ${GLSL_AIR} void main(){ vec2 q=gl_PointCoord-.5; q.y=-q.y; float d=length(q)*2.; if(d>1.) discard;
+        ${additive ? `float big=smoothstep(.2,.5,vS); float a=pow(1.-d,2.2), heart=pow(1.-d,6.)*(1.-vK.y); float ink=0.; if(big>0.){ vec4 n=ns(vec2(q.x*.5,q.y*.32-vK.y*.3)+vK.x); vec2 p=vec2(q.x*(2.1+q.y*1.9)+(n.r-.5)*.5,q.y*1.05); float t=length(p)*2.; float w=smoothstep(.85,.1,t+(n.g-.5)*.95+vK.y*.42); a=mix(a,w,big); heart=mix(heart,pow(w,3.)*(1.-vK.y)*.8,big); ink=smoothstep(.0,.5,w)*.55*big; }
+          float z=big>0.?soft(vS*.5):1.; gl_FragColor=vec4((vC.rgb*(1.+heart*1.4)*a*mix(1.,.72,big)+mix(vec3(1.),vec3(1.,.42,.12),big)*heart*.7)*vC.a,ink*vC.a)*z;`
+          : `float r=vK.x+vK.y*.7, s=sin(r), c=cos(r); mat2 M=mat2(c,-s,s,c); vec2 u=M*q*.42+vK.x*.37; vec4 n=ns(u); float small=smoothstep(.55,.3,vS); float a=smoothstep(1.,.2,d+(n.r-.5)*.9*(1.-small*.6)); a*=smoothstep(vK.y*.75-.08,vK.y*.75+.3,n.g*.75+.25+small); if(a<.01) discard;
+          float lit=clamp(.5+(n.r-ns(u+M*uLight*.035).r)*2.6+dot(q,uLight)*.75,0.,1.); vec3 tone=mix(vC.rgb*(.34+lit*.95)*mix(vec3(1.),uDay,.6),vC.rgb*(.8+lit*.5),small); a*=vC.a*mix(soft(vS*.55),1.,small); gl_FragColor=vec4(tone*a,a);`}
+        ${OUT}}`,
     });
     this.points = new THREE.Points(g, this.material);
     this.points.frustumCulled = false;
@@ -57,39 +57,6 @@ class Particles {
   }
 }
 
-const shellMaterial = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 }, uT: time },
-  vertexShader: `varying vec3 vN,vV,vO; void main(){ vO=position; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
-  fragmentShader: `uniform vec3 uC; uniform float uA,uT; varying vec3 vN,vV,vO; ${GLSL_NOISE} void main(){ float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.),2.2); float n=fbm2(vO.xy*3.+vO.z*2.3+uT*1.7); float tear=smoothstep(.72-uA*.62,.8-uA*.34,n); float edge=tear*(1.-smoothstep(.0,.16,n-(.72-uA*.62))); gl_FragColor=vec4(uC*(f*2.4+.1+edge*1.6),uA*(f+.06+edge*.3)*tear);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    }`,
-});
-
-// A ring of force: a bright, torn front and a ragged wake behind it.
-const ringMaterial = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 }, uS: { value: 0 } },
-  vertexShader: 'varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform vec3 uC; uniform float uA,uS; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP); vec2 d=vP/r; float n=fbm2(d*7.+uS), m=fbm2(vec2(d.x*4.+uS,d.y*4.+r*9.)); float front=smoothstep(.9,.97,r+(n-.5)*.12)*smoothstep(1.03,.985,r+(n-.5)*.05); float wake=smoothstep(.62,.95,r)*smoothstep(.98,.9,r)*smoothstep(.42,.75,m); float a=(front*1.3+wake*.55)*uA; gl_FragColor=vec4(uC*2.+vec3(front*.8*uA),a);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    }`,
-});
-
-function radialTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-  grad.addColorStop(0, '#fff'); grad.addColorStop(0.55, '#ffffffb0'); grad.addColorStop(1, '#fff0');
-  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
-}
-
-const flareTexture = canvas(256, 256, (g, w) => {
-  const glow = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); glow.addColorStop(0, 'rgba(255,255,255,1)'); glow.addColorStop(0.12, 'rgba(255,255,255,.7)'); glow.addColorStop(0.35, 'rgba(255,255,255,.16)'); glow.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, w);
-  g.translate(w / 2, w / 2); for (let i = 0; i < 14; i++) { const long = i % 7 === 0 ? 126 : 50 + (i * 37) % 60, ray = g.createLinearGradient(0, 0, long, 0); ray.addColorStop(0, 'rgba(255,255,255,.9)'); ray.addColorStop(1, 'rgba(255,255,255,0)'); g.save(); g.rotate(i / 14 * TAU); g.fillStyle = ray; g.beginPath(); g.moveTo(0, -5); g.lineTo(long, 0); g.lineTo(0, 5); g.fill(); g.restore(); }
-}, false);
-
 // A ribbon of light behind something that moves fast.
 const POINTS = 20;
 class Trail {
@@ -97,9 +64,9 @@ class Trail {
     this.width = width; this.at = new Float32Array(POINTS * 3); this.age = 1; this.on = false; const g = this.geometry = new THREE.BufferGeometry(), idx = [], k = new Float32Array(POINTS * 4);
     for (let i = 0; i < POINTS; i++) { k.set([-1, i / (POINTS - 1), 1, i / (POINTS - 1)], i * 4); if (i < POINTS - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
     this.pos = new THREE.BufferAttribute(new Float32Array(POINTS * 6), 3).setUsage(THREE.DynamicDrawUsage); this.next = new THREE.BufferAttribute(new Float32Array(POINTS * 6), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.pos); g.setAttribute('aNext', this.next); g.setAttribute('aK', new THREE.BufferAttribute(k, 2)); g.setIndex(idx);
-    this.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(color) }, uW: { value: width }, uA: { value: 0 } },
+    this.material = new THREE.ShaderMaterial({ ...MIX, uniforms: Object.assign({ uC: { value: new THREE.Color(color) }, uW: { value: width }, uA: { value: 0 } }, sight),
       vertexShader: 'attribute vec3 aNext; attribute vec2 aK; uniform float uW; varying vec2 vK; void main(){ vK=aK; vec4 a=modelViewMatrix*vec4(position,1.), b=modelViewMatrix*vec4(aNext,1.); vec2 d=a.xy-b.xy; float l=length(d); vec2 n=l>1e-4?vec2(-d.y,d.x)/l:vec2(0.); a.xy+=n*aK.x*uW*(1.-aK.y*.85); gl_Position=projectionMatrix*a; }',
-      fragmentShader: 'uniform vec3 uC; uniform float uA; varying vec2 vK; void main(){ float e=1.-abs(vK.x); float k=pow(1.-vK.y,1.5); vec3 c=mix(uC*1.5,vec3(1.6),pow(e,4.)*k); gl_FragColor=vec4(c,uA*k*smoothstep(0.,.7,e)); }' });
+      fragmentShader: `uniform vec3 uC; uniform float uA; varying vec2 vK; ${GLSL_AIR} void main(){ float y=vK.y, x=abs(vK.x); vec4 n=ns(vec2(y*.9-uT*1.7,vK.x*.22+.3)), m=ns(vec2(y*2.6-uT*3.,vK.x*.5)); float e=x+(n.r-.5)*(.35+y*1.2); float body=smoothstep(1.,.25,e+y*.35)*smoothstep(y*1.05-.2,y*1.05+.15,m.g*.8+.2), core=smoothstep(.42,.0,e+y*.9); float a=body*(1.-y)*uA; gl_FragColor=vec4((uC*(body*(.5+m.b)*1.3)+(uC*.6+vec3(1.))*core*1.6)*(1.-y)*uA,a*.55);${OUT}}` });
     this.mesh = new THREE.Mesh(g, this.material); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
   }
   start(p, color, width = this.width) { for (let i = 0; i < POINTS; i++) this.at.set([p.x, p.y, p.z], i * 3); this.material.uniforms.uC.value.copy(color); this.material.uniforms.uW.value = width; this.on = true; this.age = 1; this.mesh.visible = true; }
@@ -112,41 +79,25 @@ class Trail {
   }
 }
 
+const STONES = 170;
 export class Fx {
   constructor(scene) {
-    this.scene = scene;
+    this.scene = scene; this.camera = null; this.post = null;
     this.ground = () => 0;
-    this.glow = new Particles(scene, 2600, true);
+    this.glow = new Particles(scene, 2400, true);
     this.dust = new Particles(scene, 900, false);
-    this.shells = Array.from({ length: 14 }, () => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), shellMaterial()); m.visible = false; m.renderOrder = 4; scene.add(m);
-      return { m, t: 1, life: 1, r: 1 };
-    });
-    const ringGeometry = new THREE.RingGeometry(0.62, 1.04, 64, 2).rotateX(-Math.PI / 2);
-    this.rings = Array.from({ length: 16 }, () => {
-      const m = new THREE.Mesh(ringGeometry, ringMaterial());
-      m.visible = false; m.renderOrder = 4; scene.add(m);
-      return { m, t: 1, life: 1, r0: 0, r1: 1 };
-    });
-    const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), map = radialTexture();
-    this.decals = Array.from({ length: 26 }, () => {
-      const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-      m.visible = false; m.renderOrder = 1; scene.add(m);
-      return { m, t: 1, life: 1, a: 1 };
-    });
-    this.nextDecal = 0; this.trails = [];
-    const pane = new THREE.PlaneGeometry(2, 2);
-    this.circles = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(pane, new THREE.MeshBasicMaterial({ map: circleTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); m.visible = false; m.renderOrder = 5; scene.add(m); return { m, t: 1, life: 1, r: 1, spin: 1, q: new THREE.Quaternion(), a: 0 }; });
-    this.flares = Array.from({ length: 12 }, () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; m.renderOrder = 8; scene.add(m); return { m, t: 1, life: 1, r: 1 }; });
+    this.marks = new Ground(scene); this.beams = new Beams(scene); this.sparks = new Lightning(scene); this.blooms = new Blooms(scene); this.trails = [];
     this.lights = Array.from({ length: 4 }, () => { const l = new THREE.PointLight('#fff', 0, 26, 1.6); scene.add(l); return { l, power: 0, fade: 6 }; });
     this.nextLight = 0;
-    this.chunks = new THREE.InstancedMesh(bake([part(ico(0.5, 0), '#fff')]).solid, MOVING, 110);
-    this.chunks.frustumCulled = false; this.chunks.castShadow = true;
-    this.chunk = Array.from({ length: 110 }, () => ({ p: new THREE.Vector3(0, -999, 0), v: new THREE.Vector3(), r: rand(TAU), s: 0, t: 0 }));
-    this.chunk.forEach((_, i) => this.chunks.setColorAt(i, new THREE.Color('#fff')));
-    this.nextChunk = 0; this.o = new THREE.Object3D();
-    scene.add(this.chunks);
+    // Broken stone. A piece flies, falls, stays on the ground for some time, and sinks.
+    this.chunks = new THREE.InstancedMesh(bake([part(boulder(0.5, 2, 9, 5), '#e8e2da', [0, 0, 0], [0, 0, 0], [1, 0.72, 0.86], { jitter: 0.1 })]).solid, MOVING, STONES);
+    this.chunks.frustumCulled = false; this.chunks.castShadow = this.chunks.receiveShadow = true;
+    this.chunk = Array.from({ length: STONES }, () => ({ p: new THREE.Vector3(0, -999, 0), v: new THREE.Vector3(), r: rand(TAU), q: rand(TAU), s: 0, t: 0, rest: true, float: 0 }));
+    this.o = new THREE.Object3D(); this.o.scale.setScalar(0.0001); this.o.updateMatrix(); this.chunk.forEach((_, i) => { this.chunks.setColorAt(i, new THREE.Color('#fff')); this.chunks.setMatrixAt(i, this.o.matrix); });
+    this.nextChunk = 0; this.stir = 0; scene.add(this.chunks);
   }
+  // A new land: its height map and the colour of its earth.
+  land(realm, earth) { sight.uHigh.value = realm.heightMap; SOIL.copy(earth).multiplyScalar(0.62); sight.uDirt.value.copy(earth).multiplyScalar(0.8); this.ground = realm.h; }
   burst(p, color, n, { speed = 8, size = 0.5, life = 0.7, up = 0, dust = false, ...o } = {}) {
     const pool = dust ? this.dust : this.glow;
     for (let i = 0; i < n; i++) {
@@ -154,74 +105,50 @@ export class Fx {
       pool.add(p.x, p.y, p.z, Math.cos(a) * r * v, y * v + up, Math.sin(a) * r * v, color, size * rand(0.6, 1.3), life * rand(0.6, 1.2), o);
     }
   }
-  shell(p, color, r, life = 0.45, alpha = 1) {
-    const s = this.shells.reduce((a, b) => (b.life - b.t < a.life - a.t ? b : a));
-    Object.assign(s, { t: 0, life, r, a: alpha }); s.m.position.copy(p); s.m.material.uniforms.uC.value.copy(color); s.m.visible = true;
-  }
-  ring(p, color, r0, r1, life = 0.6) {
-    const s = this.rings.reduce((a, b) => (b.life - b.t < a.life - a.t ? b : a));
-    Object.assign(s, { t: 0, life, r0, r1 }); s.m.position.set(p.x, p.y + 0.12, p.z); s.m.material.uniforms.uC.value.copy(color); s.m.material.uniforms.uS.value = Math.random() * 40; s.m.visible = true;
-  }
-  decal(x, z, color, r, life = 6, alpha = 0.75, additive = false) {
-    const d = this.decals[this.nextDecal]; this.nextDecal = (this.nextDecal + 1) % this.decals.length;
-    const h = this.ground, e = 0.8, m = d.m;
-    Object.assign(d, { t: 0, life, a: alpha });
-    m.position.set(x, h(x, z) + 0.05, z); m.scale.setScalar(r);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)).normalize());
-    m.material.color.copy(color); m.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending; m.visible = true;
-  }
+  // Air that is pushed away: a thin torn front that bends what is behind it.
+  shell(p, color, r, life = 0.45, alpha = 1) { this.blooms.add(PUSH, p, color, r * 1.2, life, alpha); }
+  fire(p, color, r, life = 0.8) { this.blooms.add(FIRE, p, color, r, life); }
+  ring(p, color, r0, r1, life = 0.6) { this.marks.add(SHOCK, p.x, p.z, r1 * 1.1, color, life * 1.25, r1 > 3 ? 0.85 : 0.6); }
+  decal(x, z, color, r, life = 6, alpha = 0.75, additive = false) { additive ? this.marks.add(HEAT, x, z, r * 1.3, color, life, alpha) : this.marks.add(SCORCH, x, z, r * 1.15, color, life * 1.3, alpha); }
   light(p, color, power, fade = 6) {
     const s = this.lights[1 + this.nextLight]; this.nextLight = (this.nextLight + 1) % 3;   // light 0 belongs to the staff
     s.l.position.copy(p); s.l.color.copy(color); s.power = power; s.fade = fade;
   }
   trail(color, width) { const t = new Trail(this.scene, color, width); this.trails.push(t); return t; }
-  circle(p, normal, color, r, life = 0.6) { const c = this.circles.reduce((a, b) => (b.life - b.t < a.life - a.t ? b : a)); Object.assign(c, { t: 0, life, r, a: rand(TAU), spin: rand() < 0.5 ? 1 : -1 }); c.m.position.copy(p); c.q.setFromUnitVectors(FORWARD, normal); c.m.material.color.copy(color).lerp(WHITE, 0.2).multiplyScalar(1.7); c.m.visible = true; return c; }
-  flare(p, color, r, life = 0.22) { const f = this.flares.reduce((a, b) => (b.life - b.t < a.life - a.t ? b : a)); Object.assign(f, { t: 0, life, r }); f.m.position.copy(p); f.m.material.color.copy(color).lerp(WHITE, 0.45).multiplyScalar(2.2); f.m.material.rotation = rand(TAU); f.m.visible = true; }
-  // A full explosion: flash, fireball, sparks, smoke, ground ring and scorch. k is its size.
+  // On the ground: a warning when it is wide and slow, else a broken ring of ink. In the air: ink that closes on one point.
+  circle(p, normal, color, r, life = 0.6) { if (normal.y > 0.8) this.marks.add(r > 2.4 && life > 0.5 ? WARN : SEAL, p.x, p.z, r, color, life); else this.blooms.add(RITE, p, color, r * 0.85, life * 0.8); }
+  flare(p, color, r, life = 0.22) { this.blooms.add(FLASH, p, color, r * 0.62, life); }
+  // A full explosion: flash, fire that turns to smoke, sparks, dust, a front along the ground, a scorch and stones that stay. k is its size.
   explode(p, color, k = 1) {
-    this.flare(p, color, 5.5 * k, 0.2); this.shell(p, color, 4 * k, 0.45); this.shell(p, WHITE, 2.2 * k, 0.22, 0.8); this.light(p, color, 190 * k, 4.5); const low = p.y - this.ground(p.x, p.z) < 2.5 * k;
-    this.burst(p, color, Math.round(11 + 3 * k), { speed: 5 * k, size: 1.5 * k, life: 0.5, up: 2 }); this.burst(p, _hot.copy(color).lerp(WHITE, 0.6), Math.round(26 * k), { speed: 19 * Math.sqrt(k), size: 0.24, life: 0.8, up: 4, gravity: 16, drag: 0.6 }); this.burst(p, SMOKE, Math.round(3 + 2 * k), { dust: true, speed: 3 * k, size: 2 * k, life: 1.5, up: 2, alpha: 0.3, grow: 1.2 });
-    if (low) { this.ring(p, color, 0.5, 6 * k, 0.5); this.ring(p, WHITE, 0.3, 4 * k, 0.32); this.decal(p.x, p.z, DARK, 2.7 * k, 8); this.decal(p.x, p.z, color, 1.7 * k, 1.6, 0.8, true); }
+    this.flare(p, color, 5.5 * k, 0.18); this.fire(p, color, 3.1 * k, 0.55 + 0.25 * k); this.shell(p, color, 4.4 * k, 0.42); this.light(p, color, 170 * k, 4.5); const low = p.y - this.ground(p.x, p.z) < 2.5 * k;
+    this.burst(p, color, Math.round(8 + 3 * k), { speed: 5 * k, size: 1.1 * k, life: 0.5, up: 2 }); this.burst(p, _hot.copy(color).lerp(WHITE, 0.6), Math.round(24 * k), { speed: 19 * Math.sqrt(k), size: 0.17, life: 0.8, up: 4, gravity: 16, drag: 0.6 });
+    for (let i = 0, n = Math.round(4 + 4 * k); i < n; i++) { const a = rand(TAU), v = rand(2, 5) * k; this.dust.add(p.x + Math.cos(a) * k, p.y + rand(0.2, 1) * k, p.z + Math.sin(a) * k, Math.cos(a) * v, rand(1, 3.4), Math.sin(a) * v, i % 2 ? SMOKE : SOIL, rand(1.5, 2.6) * k, rand(1.2, 2.4), { alpha: 0.5, grow: 1.3, drag: 1.7, gravity: -0.5 }); }
+    if (low) { this.marks.add(SHOCK, p.x, p.z, 6 * k, color, 0.6); this.marks.add(SCORCH, p.x, p.z, 3 * k, color, 14, 0.92); this.marks.add(HEAT, p.x, p.z, 3.4 * k, color, 0.7); this.shatter(p, SOIL, Math.round(5 * k), 9 + 2 * k, 0.24 * Math.sqrt(k)); }
   }
   shatter(p, color, n, speed = 9, size = 0.4) {
     for (let i = 0; i < n; i++) {
-      const c = this.chunk[this.nextChunk];
-      this.chunks.setColorAt(this.nextChunk, color);
-      this.nextChunk = (this.nextChunk + 1) % this.chunk.length;
-      const a = rand(TAU);
-      c.p.copy(p); c.v.set(Math.cos(a) * rand(speed), rand(3, speed), Math.sin(a) * rand(speed)); c.s = size * rand(0.4, 1.3); c.t = rand(1, 2.2);
+      const c = this.chunk[this.nextChunk]; this.chunks.setColorAt(this.nextChunk, _hot.copy(color).multiplyScalar(rand(0.8, 1.25))); this.nextChunk = (this.nextChunk + 1) % STONES;
+      const a = rand(TAU), v = rand() ** 0.7 * speed; c.p.copy(p); c.v.set(Math.cos(a) * v, rand(3, speed), Math.sin(a) * v); c.s = size * rand(0.35, 1) ** 1.6 * 1.35; c.t = rand(6, 13); c.q = rand(TAU); c.spin = rand(5, 13); c.rest = false; c.float = 0;
     }
     this.chunks.instanceColor.needsUpdate = true;
   }
-  clear() { for (const p of [this.glow, this.dust]) p.life.fill(0); for (const s of [...this.shells, ...this.rings, ...this.decals, ...this.circles, ...this.flares]) s.t = s.life; for (const t of this.trails) { t.on = false; t.age = 0; } for (const c of this.chunk) c.t = 0; for (const l of this.lights) l.power = 0; }
+  // Small stones leave the ground and hang in the air for a moment.
+  hover(x, z, r, n, seconds) {
+    for (let i = 0; i < n; i++) { const c = this.chunk[this.nextChunk]; this.chunks.setColorAt(this.nextChunk, _hot.copy(SOIL).multiplyScalar(rand(0.9, 1.5))); this.nextChunk = (this.nextChunk + 1) % STONES; const a = rand(TAU), q = Math.sqrt(rand()) * r, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; c.p.set(X, this.ground(X, Z), Z); c.v.set(0, rand(1.2, 3.6), 0); c.s = rand(0.06, 0.24); c.t = seconds + rand(3, 6); c.q = rand(TAU); c.spin = rand(0.6, 2.4); c.rest = false; c.float = seconds * rand(0.8, 1.1); }
+    this.chunks.instanceColor.needsUpdate = true;
+  }
+  clear() { for (const p of [this.glow, this.dust]) p.life.fill(0); for (const f of [this.marks.lasting, this.marks.passing, this.beams, this.sparks, this.blooms]) f.clear(); for (const t of this.trails) { t.on = false; t.age = 0; } for (const c of this.chunk) { c.t = 0; c.rest = false; } for (const l of this.lights) l.power = 0; }
   update(dt) {
-    this.glow.update(dt); this.dust.update(dt); for (const t of this.trails) t.update(dt);
-    for (const c of this.circles) if (c.m.visible) { c.t += dt; const k = c.t / c.life; if (k >= 1) { c.m.visible = false; continue; } const open = 1 - (1 - Math.min(1, k * 3.5)) ** 3; c.a += dt * c.spin * (0.7 + (1 - open) * 9); c.m.quaternion.copy(c.q).multiply(_spin.setFromAxisAngle(FORWARD, c.a)); c.m.scale.setScalar(Math.max(0.01, c.r * open * (1 + k * 0.12))); c.m.material.opacity = Math.min(1, k * 12) * (1 - k) ** 0.8; }
-    for (const f of this.flares) if (f.m.visible) { f.t += dt; const k = f.t / f.life; if (k >= 1) { f.m.visible = false; continue; } f.m.scale.setScalar(f.r * (0.5 + k * 0.8)); f.m.material.opacity = (1 - k) ** 1.4; }
-    for (const s of this.shells) if (s.m.visible) {
-      s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; }
-      s.m.scale.setScalar(Math.max(0.01, s.r * (1 - (1 - k) ** 3))); s.m.material.uniforms.uA.value = (1 - k) * s.a;
-    }
-    for (const s of this.rings) if (s.m.visible) {
-      s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; }
-      const r = Math.max(0.01, s.r0 + (s.r1 - s.r0) * (1 - (1 - k) ** 2)); s.m.scale.set(r, 1, r); s.m.material.uniforms.uA.value = 1 - k;
-    }
-    for (const d of this.decals) if (d.m.visible) {
-      d.t += dt; if (d.t > d.life) { d.m.visible = false; continue; }
-      d.m.material.opacity = d.a * Math.min(1, (d.life - d.t) / (d.life * 0.5));
-    }
+    const { post, camera } = this; if (post) { const m = post.main; sight.uDepth.value = m.depthTexture; sight.uScene.value = m.texture; sight.uPx.value.set(1 / m.width, 1 / m.height); _sun.copy(world.uSunDir.value).transformDirection(camera.matrixWorldInverse); sight.uLight.value.set(_sun.x, _sun.y).normalize(); const c = world.uSunCol.value, top = Math.max(c.r, c.g, c.b, 0.5); sight.uDay.value.copy(c).multiplyScalar(Math.min(1.25, 0.45 + top * 0.5) / top); }
+    this.glow.update(dt); this.dust.update(dt); for (const t of this.trails) t.update(dt); for (const f of [this.marks.lasting, this.marks.passing, this.beams, this.sparks, this.blooms]) f.update();
     this.lights.forEach((s, i) => { if (i) { s.power = damp(s.power, 0, s.fade, dt); s.l.intensity = s.power; } });
-    this.chunk.forEach((c, i) => {
-      if (c.t > 0) {
-        c.t -= dt; c.v.y -= 24 * dt; c.p.addScaledVector(c.v, dt); c.r += dt * 7;
-        const g = this.ground(c.p.x, c.p.z) + c.s * 0.3;
-        if (c.p.y < g) { c.p.y = g; c.v.y *= -0.35; c.v.x *= 0.6; c.v.z *= 0.6; }
-      }
-      this.o.position.copy(c.p); this.o.rotation.set(c.r, c.r * 0.7, 0); this.o.scale.setScalar(c.t > 0 ? c.s * Math.min(1, c.t * 3) : 0.0001);
-      this.o.updateMatrix(); this.chunks.setMatrixAt(i, this.o.matrix);
-    });
-    this.chunks.instanceMatrix.needsUpdate = true;
+    let moved = false; const { o } = this; for (let i = 0; i < STONES; i++) {
+      const c = this.chunk[i]; if (c.t <= 0 && c.rest) continue; c.t -= dt; if (c.rest && c.t > 0.8) continue; moved = true;
+      if (!c.rest && c.t > 0) { if (c.float > 0) { c.float -= dt; c.v.y *= Math.exp(-1.5 * dt); c.p.y += Math.sin(c.float * 5 + c.q) * dt * 0.15; } else c.v.y -= 24 * dt; c.p.addScaledVector(c.v, dt); c.r += dt * c.spin; const g = this.ground(c.p.x, c.p.z) + c.s * 0.22; if (c.p.y < g && c.v.y <= 0) { c.p.y = g; if (c.v.y > -3.2) c.rest = true; c.v.y *= -0.32; c.v.x *= 0.55; c.v.z *= 0.55; c.spin *= 0.5; } }
+      const k = c.t > 0 ? Math.min(1, c.t / 0.8) : 0; if (c.t <= 0) c.rest = true; o.position.set(c.p.x, c.p.y - (1 - k) * c.s * 0.6, c.p.z); o.rotation.set(c.r, c.q, c.r * 0.7); o.scale.setScalar(Math.max(0.0001, c.s * (c.t > 0 ? 0.4 + 0.6 * k : 0))); o.updateMatrix(); this.chunks.setMatrixAt(i, o.matrix);
+    }
+    if (moved) this.chunks.instanceMatrix.needsUpdate = true;
   }
   resize(height, fov) { for (const p of [this.glow, this.dust]) p.material.uniforms.uScale.value = height / (2 * Math.tan(fov * Math.PI / 360)); }
 }
-const FORWARD = new THREE.Vector3(0, 0, 1), WHITE = new THREE.Color('#fff'), SMOKE = new THREE.Color('#2a2226'), DARK = new THREE.Color('#0c0808'), _hot = new THREE.Color(), _spin = new THREE.Quaternion();
+const WHITE = new THREE.Color('#fff'), SMOKE = new THREE.Color('#2a2627'), _hot = new THREE.Color(), _sun = new THREE.Vector3();

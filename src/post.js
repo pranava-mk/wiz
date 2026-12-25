@@ -25,8 +25,8 @@ export class Post {
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832, R=1.1, s=0.; vec2 rad=min(R/(z*inv),vec2(.16));
       for(int i=0;i<9;i++){ float k=(float(i)+.6)/9., a=j+float(i)*2.4; vec2 q=v+vec2(cos(a),sin(a))*rad*.5*k; vec3 o=P(q,Z(q))-p; float D=dot(o,o); s+=max(dot(o,n)-.02*z*.1-.015,0.)/(D+.06)*smoothstep(R*R*1.6,0.,D); }
       float a=clamp(1.-s*.34,0.,1.); gl_FragColor=vec4(vec3(mix(a,1.,smoothstep(40.,70.,z))),1.); }`); this.shade = target();
-    this.final = pass({ ao: null, ap: new THREE.Vector2(),  t: null, b: null, b2: null, r: null, d: null, px: new THREE.Vector2(), time: 0, exposure: 1, heat: 0, bloom: 0.09, rays: 0.5, slow: 0, zoom: 0, hurt: 0, bars: 0, flash: 0, dof: 0, focus: 8, aspect: 1, tint: new THREE.Color('#fff'), lift: new THREE.Color('#000'), sat: 1.1, wave: new THREE.Vector4(0.5, 0.5, 0, 0) }, `
-      uniform sampler2D t,b,b2,r,d,ao; uniform vec2 px,ap; uniform float time,exposure,heat,bloom,rays,slow,zoom,hurt,bars,flash,dof,focus,aspect,sat; uniform vec3 tint,lift; uniform vec4 wave; varying vec2 v;
+    this.final = pass({ ao: null, ap: new THREE.Vector2(),  t: null, b: null, b2: null, r: null, d: null, px: new THREE.Vector2(), time: 0, exposure: 1, heat: 0, bloom: 0.09, rays: 0.5, slow: 0, zoom: 0, hurt: 0, grey: 0, dark: 0, bars: 0, flash: 0, dof: 0, focus: 8, aspect: 1, tint: new THREE.Color('#fff'), lift: new THREE.Color('#000'), sat: 1.1, wave: new THREE.Vector4(0.5, 0.5, 0, 0) }, `
+      uniform sampler2D t,b,b2,r,d,ao; uniform vec2 px,ap; uniform float time,exposure,heat,bloom,rays,slow,zoom,hurt,grey,dark,bars,flash,dof,focus,aspect,sat; uniform vec3 tint,lift; uniform vec4 wave; varying vec2 v;
       vec3 tone(vec3 x){ const float P=1.,a=1.05,m=.24,l=.38,c=1.28; float l0=((P-m)*l)/a,S0=m+l0,S1=m+a*l0,C2=(a*P)/(P-S1); vec3 w0=1.-smoothstep(0.,m,x),w2=step(m+l0,x),w1=1.-w0-w2; vec3 T=m*pow(x/m,vec3(c)),L=m+a*(x-m),S=P-(P-S1)*exp(-(C2*(x-S0))/P); return T*w0+L*w1+S*w2; }
       float hash(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
       void main(){ vec2 u=v, c=v-.5; float rr=dot(c,c);
@@ -39,7 +39,7 @@ export class Post {
       if(dof>.01){ float z=texture2D(d,u).r; float dist=.1*1100./(1100.-z*(1100.-.1)); float k=smoothstep(focus*1.5,focus*6.,dist)*dof; col=mix(col,texture2D(b2,u).rgb,k*.85); }
       vec3 bl=texture2D(b,u).rgb; col=mix(col,bl,bloom)+max(bl-.55,0.)*bloom*1.6; col+=texture2D(r,u).rgb*rays;
       col*=exposure; col=mix(lift,vec3(1.),smoothstep(0.,.35,dot(col,vec3(.33))))*0.+col+lift*(1.-smoothstep(0.,.4,dot(col,vec3(.33)))); col=tone(max(col,vec3(0.)));
-      float g=dot(col,vec3(.299,.587,.114)); col=mix(vec3(g),col,sat*(1.-slow*.12)); col*=mix(vec3(1.),vec3(.92,.93,1.02),slow*.7); col*=tint; col*=mix(vec3(.93,1.01,1.05),vec3(1.05,1.,.91),smoothstep(.08,.6,g)); col+=vec3(.004,.0065,.008)*(1.-g);
+      float g=dot(col,vec3(.299,.587,.114)); col=mix(vec3(g),col,sat*(1.-slow*.12)); if(grey+dark>.01){ float red=smoothstep(.06,.3,col.r-max(col.g,col.b)); col=mix(col,vec3(g)*vec3(.94,.98,1.04),grey*(1.-red*.9)); float far=step(.9999,texture2D(d,u).r); col*=1.-dark*mix(.42,.74,far)*(1.-red*.7); } col*=mix(vec3(1.),vec3(.92,.93,1.02),slow*.7); col*=tint; col*=mix(vec3(.93,1.01,1.05),vec3(1.05,1.,.91),smoothstep(.08,.6,g)); col+=vec3(.004,.0065,.008)*(1.-g);
       col*=1.-rr*(.32+slow*.9); col=mix(col,vec3(.75,.02,.05)*(.4+g),hurt*smoothstep(.12,.5,rr)*.8); col=mix(col,vec3(1.),flash);
       col=clamp(col,0.,1.)*(1.-smoothstep(.16,.62,rr)*.5); col=pow(col,vec3(1./2.2)); col=mix(col,col*col*(3.-2.*col),.30); col+=(hash(gl_FragCoord.xy+fract(time)*60.)-.5)*.026; col*=step(bars*.115,v.y)*step(v.y,1.-bars*.115); gl_FragColor=vec4(col,1.); }`);
     this.u = this.final.uniforms;

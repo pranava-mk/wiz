@@ -57,7 +57,7 @@ export class Foes {
     if (!f) pool.push(f = buildFoe(i, type, named));
     const scale = 1 + G.cleared.size * 0.22;
     f.max = f.hp = type === 'boss' ? 9000 * (1 + G.cleared.size * 0.3) * (1 - 0.1 * G.quests.weak(i)) : (f.fly ? 64 : 105) * scale * life;
-    f.r0 ??= f.r; f.mid0 ??= f.mid; f.r = f.r0 * size; f.mid = f.mid0 * size; Object.assign(f, { name, size, elite: !!name, camp: null, lost: false, sleep: 0, lift: 0, vy: 0, tumble: 0, moves: 0, bite: 0, jolt: 0, dead: 0, dying: null, mood: null, rose: 0, base: undefined, alive: true, turned: 0, raged: false, burn: 0, cuts: 0, bleed: 0, freeze: 0, stun: 0, held: 0, flash: 0, born: 0, cool: rand(0.8, 2), wind: 0, side: rand() < 0.5 ? 1 : -1, phase: rand(TAU), pattern: 0, tick: 0, attack: null, speed: f.boss ? 4.6 : rand(5.2, 6.8) + G.cleared.size * 0.3 + (name ? 0.8 : 0) });
+    f.r0 ??= f.r; f.mid0 ??= f.mid; f.r = f.r0 * size; f.mid = f.mid0 * size; Object.assign(f, { name, size, elite: !!name, camp: null, lost: false, sleep: 0, lift: 0, vy: 0, tumble: 0, moves: 0, bite: 0, jolt: 0, dead: 0, dying: null, mood: null, rose: 0, base: undefined, alive: true, turned: 0, raged: false, faint: false, burn: 0, cuts: 0, bleed: 0, freeze: 0, stun: 0, held: 0, flash: 0, born: 0, cool: rand(0.8, 2), wind: 0, side: rand() < 0.5 ? 1 : -1, phase: rand(TAU), pattern: 0, tick: 0, attack: null, speed: f.boss ? 4.6 : rand(5.2, 6.8) + G.cleared.size * 0.3 + (name ? 0.8 : 0) });
     f.v.set(0, 0, 0); f.p.set(x, G.realm.h(x, z) + f.fly, z); f.group.position.copy(f.p); f.group.scale.setScalar(0.01); G.scene.add(f.group); this.list.push(f); f.rig.settle(); f.rig.size.fill(1); f.u.uGone.value = f.boss ? 0 : 1; f.u.uWill.value = 0; f.u.uFlow.value = 1;
     const c = G.accent; _v.set(x, G.realm.h(x, z), z);
     G.fx.ring(_v, c, 0.4, f.boss ? 12 : 2.4, 0.6); _v.y += 1; G.fx.burst(_v, c, f.boss ? 90 : 16, { speed: f.boss ? 14 : 5, size: 0.6, up: 3 });
@@ -94,9 +94,9 @@ export class Foes {
     if (id === THEATRE) this.cut(f); if (big) G.addScore(25); if (dir) G.gore.spray(c, dir, Math.min(2, base / 26)); this.damage(f, base * m, tint, label, big);
   }
   // A blow from the weapon: it throws, lifts, and breaks what is frozen. A finisher also leaves the mark of the selected power.
-  hew(f, base, dir, move, id) {
-    if (!f.alive || f.born < 0.4) return; const { G } = this, c = this.center(f).clone(), weight = f.boss ? 0.12 : f.elite ? 0.4 : 1, up = f.lift > 0; let label = '', m = 1, big = !!move.finish; this.wake(f); if (f.boss) { if (f.broken > 0.95 && move.lift > 9) return G.mind.critical(f, dir); G.mind.shake(f, move.damage * (move.finish ? 0.7 : 0.42)); }
-    G.gore.spray(c, _u.copy(dir).setY(move.lift > 9 ? 1.4 : 0.35), move.finish ? 2.6 : 1.3); if (Math.random() < 0.4) G.gore.stain(f.p.x + dir.x, f.p.z + dir.z, rand(0.7, 1.5), 40);
+  hew(f, base, dir, move, id, cut = dir, wet = 1) {
+    if (!f.alive || f.born < 0.4) return; const { G } = this, c = this.center(f).clone(), weight = f.boss ? 0.12 : f.elite ? 0.4 : 1, up = f.lift > 0; let label = '', m = 1, big = !!move.finish; this.wake(f); if (f.boss) { if (f.broken > 0.95 && move.lift > 9) return G.mind.critical(f, dir); G.mind.shake(f, move.damage * (move.finish ? 0.7 : 0.42) * G.will.press); }
+    if (wet > 0) G.gore.spray(c, _u.copy(dir).multiplyScalar(0.55).add(cut).normalize().setY(move.lift > 9 ? 1.4 : 0.35), (move.finish ? 2.6 : 1.3) * wet); if (Math.random() < 0.4 * wet) G.gore.stain(f.p.x + dir.x, f.p.z + dir.z, rand(0.7, 1.5), 40);
     if (f.freeze > 0 && move.damage > 15) { f.freeze = 0; m = 2.2; label = 'Shattered'; big = true; G.fx.shatter(c, ICE, 14, 12, 0.45); sound('split', 0.7, { rate: 0.85 }); } if (up && move.plunge) { m *= 1.5; label ||= 'Driven down'; }
     if (!f.boss) { if (move.lift > 9 || (move.lift && (up || move.slam))) { f.vy = Math.max(f.vy, move.lift * (f.elite ? 0.62 : 1)); f.lift = Math.max(f.lift, 0.05); f.spin = rand(-1, 1); } else if (up) f.vy = Math.max(f.vy, 4.2); if (up && move.plunge) f.vy = -30; f.stun = Math.max(f.stun, f.elite ? 0.18 : 0.55); if (!f.elite) { f.wind = 0; f.bite = 0; } }
     f.v.addScaledVector(dir, move.push * 2.4 * weight * (up ? 0.4 : 1)); if (move.finish && id !== REVERSAL) { this.strike(f, id, base * m / G.might(true) * G.might(), dir, 0.4); return; } this.damage(f, base * m * G.might(), label ? ICE : BLADE, label, big);
@@ -164,7 +164,7 @@ export class Foes {
     if (!(f.boss && realm.index === 3)) G.collide(f.p, f.boss ? 1.6 : 0.8 * Math.sqrt(f.size), f.fly > 0);
     const lim = K.R - 2, out = Math.hypot(f.p.x, f.p.z); if (out > lim) { f.p.x *= lim / out; f.p.z *= lim / out; }
     const gy = Math.max(realm.h(f.p.x, f.p.z), realm.liquidY - 0.3) + f.fly + (f.fly ? Math.sin(f.phase * 2) * 0.35 : 0); f.base = damp(f.base ?? f.p.y, gy, 10, dt);
-    if (f.lift > 0 && !f.boss) { f.vy -= 21 * dt; f.lift += f.vy * dt; f.tumble += dt * 5; if (f.lift <= 0) { const hard = f.vy < -9; f.lift = 0; f.vy = 0; f.stun = Math.max(f.stun, 0.4); if (hard) { _v.set(f.p.x, f.base + 0.2 - f.fly, f.p.z); G.fx.burst(_v, SHADE, 7, { dust: true, speed: 4, size: 1.3, life: 0.9, up: 1, alpha: 0.4, grow: 1 }); thump(0.4, 40, 0.2); G.gore.stain(f.p.x, f.p.z, 1.1, 30); } } } else f.tumble = damp(f.tumble, 0, 9, dt);
+    if (f.lift > 0 && !f.boss) { f.vy -= 21 * dt; f.lift += f.vy * dt; f.tumble += dt * 5; if (f.lift <= 0) { const hard = f.vy < -9; f.lift = 0; f.vy = 0; f.stun = Math.max(f.stun, 0.4); if (hard) { _v.set(f.p.x, f.base + 0.2 - f.fly, f.p.z); G.fx.burst(_v, SHADE, 7, { dust: true, speed: 4, size: 1.3, life: 0.9, up: 1, alpha: 0.4, grow: 1 }); thump(0.4, 40, 0.2); G.gore.stain(f.p.x, f.p.z, 1.1, 30); } } } else f.tumble = damp(f.tumble, f.faint && (f.stun > 0.5 || (f.faint = false)) ? 2 : 0, 9, dt);
     G.arena.hold(f.p, f.boss ? 3 : 0.8); f.p.y = f.base + f.lift;
     f.moving = active ? Math.min(1, Math.hypot(mx, mz)) : 0;
   }

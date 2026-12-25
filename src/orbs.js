@@ -1,6 +1,7 @@
 // The ten stolen powers, five for each character: their numbers, their words, and the relic that floats for each.
 import * as THREE from 'three';
-import { time, GLSL_NOISE, TAU } from './kit.js';
+import { time, GLSL_NOISE } from './kit.js';
+import { sight, GLSL_AIR, OUT, MIX } from './air.js';
 
 // speed: how fast it reaches the aim point (999: at once). heavy: breaks frozen flesh.
 export const POWERS = [
@@ -30,7 +31,7 @@ const LOOK = [   // surface shift, then colour. f: 1 at the rim. vP: point on th
   ['d=.1*vn3(p*3.);', 'float n=abs(vn3(vP*3.4)-.5); col=vec3(.02,.016,.02)+vec3(.16)*pow(f,3.)+vec3(2.4,.35,.06)*smoothstep(.035,.0,n); a=1.;'],
   ['', 'col=vec3(1.9,1.5,.7)*(1.25-f*.5)+vec3(1.)*pow(1.-f,5.); a=1.;'],
   ['', 'float n=vn3(floor(vP*5.)*1.7); col=mix(vec3(.2,.5,.75),vec3(.9,1.2,1.4),f*.7+n*.4); a=.85;'],
-  ['', 'float s=vP.y*1.2+sin(atan(vP.z,vP.x)+uT*2.)*.55; col=mix(vec3(.008,0.,.02),vec3(.9,.82,1.1),smoothstep(-.04,.04,s)); col+=vec3(.6,.18,1.4)*pow(f,2.2)*1.8; a=1.;'],
+  ['', 'float w=fbm3(vP*2.6+vec3(0.,uT*.35,0.)); float s=vP.y*1.2+sin(atan(vP.z,vP.x)+uT*2.)*.55+(w-.5)*.7; float crack=smoothstep(.03,.0,abs(vn3(vP*4.2)*.7+vn3(vP*11.)*.3-.5))*.7; vec3 pale=vec3(.46,.42,.52)*(.35+w*.9)*(1.-f*.75)*(1.-crack*.7); col=mix(vec3(.006,0.,.014)+vec3(.35,.08,.9)*crack*.8,pale,smoothstep(-.05,.05,s)); col+=vec3(.9,.4,1.8)*smoothstep(.07,.0,abs(s))*.9+vec3(.5,.15,1.2)*pow(f,3.)*1.5; a=1.;'],
 ];
 const sphere = new THREE.IcosahedronGeometry(1, 5), shard = new THREE.OctahedronGeometry(1.15, 1);
 const materials = LOOK.map(([shift, paint], k) => new THREE.ShaderMaterial({
@@ -44,18 +45,21 @@ const materials = LOOK.map(([shift, paint], k) => new THREE.ShaderMaterial({
 const diskMaterial = color => new THREE.ShaderMaterial({
   uniforms: { uT: time, uC: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP), a=atan(vP.y,vP.x); float n=vn2(vec2(a*2.+r*5.+uT*4., r*7.-uT*3.)); float k=smoothstep(1.1,1.35,r)*smoothstep(2.6,1.4,r); gl_FragColor=vec4(mix(uC,vec3(1.),smoothstep(1.9,1.2,r)*.6)*2.2,k*(n*1.1+.15));
+  fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP), a=atan(vP.y,vP.x); float n=vn2(vec2(a*2.+r*5.+uT*4., r*7.-uT*3.)); float k=smoothstep(1.1,1.35,r)*smoothstep(2.6,1.4,r); gl_FragColor=vec4(mix(uC,vec3(1.),smoothstep(1.7,1.15,r)*.45)*1.35,k*(n*1.2+.05));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
 });
 const diskGeometry = new THREE.RingGeometry(1.05, 2.6, 48, 4), disks = { [MOON]: diskMaterial('#8a6ad8'), [REVERSAL]: diskMaterial('#8a2aff') };
-const blade = new THREE.OctahedronGeometry(1, 0).scale(1.5, 0.05, 0.3), bladeMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d8fff6').multiplyScalar(1.5), transparent: true, opacity: 0.85 });
+// The grindstone: three thin wheels of cut air, each with torn teeth, that turn against each other.
+const wheelMaterial = new THREE.ShaderMaterial({ ...MIX, uniforms: sight, vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `varying vec2 vP; ${GLSL_AIR} void main(){ float r=length(vP), a=atan(vP.y,vP.x); if(r>1.) discard; float sp=a-r*2.6; vec4 n=ns(vec2(cos(sp),sin(sp))*.5+.5+r*.21); float saw=fract((a+r*1.5)*14./6.2831853); float rim=.80+saw*.16+(n.r-.5)*.05; float hair=smoothstep(.035,.0,abs(r-rim))*step(r,rim+.01); float body=smoothstep(.34,.9,r)*step(r,rim); float lines=smoothstep(.55,.9,n.b*.7+n.g*.4)*body; float z=soft(.4); vec3 C=vec3(.52,.86,.82); float al=(body*.38+lines*.25+hair*.6)*z; gl_FragColor=vec4((C*lines*.9+vec3(.9,1.,.98)*hair*2.2+C*.06*body)*z,al);${OUT}}` });
+const wheel = new THREE.CircleGeometry(1, 56);
 export function makeOrb(id) {
-  const g = new THREE.Group(); g.add(new THREE.Mesh(id === SILENCE ? shard : sphere, materials[id]));
+  const g = new THREE.Group(); if (id !== GRIND) g.add(new THREE.Mesh(id === SILENCE ? shard : sphere, materials[id]));
   if (disks[id]) { const d = new THREE.Mesh(diskGeometry, disks[id]); d.rotation.x = -1.25; g.add(d); }
-  if (id === GRIND) for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, m = new THREE.Mesh(blade, bladeMaterial); m.position.set(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5); m.rotation.y = -a + 0.5; g.add(m); }
-  g.userData.spin = dt => { if (id === GRIND) g.rotation.y += dt * 22; else if (id === SILENCE || id === THEATRE) g.rotation.y += dt * 0.8; };
+  if (id === GRIND) g.userData.wheels = [[1.95, 0, 0, 23], [1.5, 0.42, 0.25, -31], [1.25, -0.5, -0.3, 38]].map(([s, x, z, w]) => { const tilt = new THREE.Group(), m = new THREE.Mesh(wheel, wheelMaterial); m.scale.setScalar(s); m.renderOrder = 7; tilt.rotation.set(-Math.PI / 2 + x, 0, z); tilt.add(m); g.add(tilt); return { m, w }; });
+  g.userData.spin = dt => { if (id === GRIND) for (const q of g.userData.wheels) q.m.rotation.z += dt * q.w; else if (id === SILENCE || id === THEATRE) g.rotation.y += dt * 0.8; };
   return g;
 }
 
