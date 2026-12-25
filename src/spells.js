@@ -5,15 +5,15 @@ import { ELEMENTS, FIRE, WATER, WIND, EARTH, GRAVITY, makeOrb } from './orbs.js'
 import { CAST, HIT, hiss, tone } from './audio.js';
 const { rand, TAU } = K;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _dir = new THREE.Vector3();
-const DARK = new THREE.Color('#0c0808'), SOIL = new THREE.Color('#8a6a44'), PUDDLE = new THREE.Color('#0c3a66');
+const DARK = new THREE.Color('#0c0808'), SOIL = new THREE.Color('#8a6a44'), PUDDLE = new THREE.Color('#0c3a66'), FOAM = new THREE.Color('#d8f6ff');
 
 export class Spells {
   constructor(G) {
     this.G = G; this.cool = [0, 0, 0, 0, 0]; this.selected = 0; this.gap = 0;
-    this.pool = ELEMENTS.map(e => Array.from({ length: e.i === GRAVITY ? 3 : 7 }, () => { const orb = makeOrb(e.i); orb.visible = false; G.scene.add(orb); return { orb, e, p: orb.position, v: new THREE.Vector3(), t: 0, hold: 0, hit: new Set(), trail: 0 }; }));
+    this.pool = ELEMENTS.map(e => Array.from({ length: e.i === GRAVITY ? 3 : 7 }, () => { const orb = makeOrb(e.i); orb.visible = false; G.scene.add(orb); return { orb, e, p: orb.position, v: new THREE.Vector3(), t: 0, hold: 0, hit: new Set(), trail: 0, ribbon: G.fx.trail(e.tint, e.size * 0.95) }; }));
     this.all = this.pool.flat();
   }
-  clear() { for (const s of this.all) { s.t = s.hold = 0; s.orb.visible = false; } this.cool.fill(0); this.gap = 0; }
+  clear() { for (const s of this.all) { s.t = s.hold = 0; s.orb.visible = false; s.ribbon.stop(); } this.cool.fill(0); this.gap = 0; }
   cast(kind, from, target) {
     const e = ELEMENTS[kind], G = this.G;
     if (this.cool[kind] > 0 || this.gap > 0) return false;
@@ -21,7 +21,7 @@ export class Spells {
     this.cool[kind] = e.cooldown; this.gap = 0.16;
     s.p.copy(from); s.v.copy(target).sub(from); const d = s.v.length(); s.v.setLength(e.speed); s.v.y += e.gravity * Math.min(d / e.speed, 1.6) / 2;
     s.t = 3; s.hold = 0; s.hit.clear(); s.orb.visible = true; s.orb.scale.setScalar(e.size * 0.4); s.orb.rotation.set(0, 0, 0);
-    G.fx.burst(from, e.tint, 8, { speed: 4, size: 0.4, life: 0.3 }); G.fx.light(from, e.tint, 40, 10); CAST[kind]();
+    G.fx.burst(from, e.tint, 14, { speed: 6, size: 0.35, life: 0.35 }); G.fx.light(from, e.tint, 60, 9); G.fx.flare(from, e.tint, 1.5, 0.16); _dir.copy(target).sub(from).normalize(); G.fx.circle(_a.copy(from).addScaledVector(_dir, 0.45), _dir, e.tint, kind === GRAVITY || kind === EARTH ? 1.7 : 1.15, 0.5); s.ribbon.start(from, e.tint, e.size * 0.95); CAST[kind]();
     return true;
   }
   update(dt) {
@@ -30,7 +30,7 @@ export class Spells {
     this.props(dt);
   }
   fly(s, dt) {
-    const { G } = this, { e, p } = s; s.t -= dt; s.v.y -= e.gravity * dt; p.addScaledVector(s.v, dt);
+    const { G } = this, { e, p } = s; s.t -= dt; s.v.y -= e.gravity * dt; p.addScaledVector(s.v, dt); if ((s.trail -= dt) <= 0) { s.trail = 0.012; s.ribbon.push(p); }
     const realm = G.realm; let end = s.t <= 0 || p.y < Math.max(realm.h(p.x, p.z), realm.liquidY) + 0.15 || G.blocked(p.x, p.z, 0.15, p.y) || Math.hypot(p.x, p.z) > K.R + 30;
     for (const f of G.foes.list) {
       if (s.hit.has(f)) continue;
@@ -46,16 +46,17 @@ export class Spells {
     if (end) this.impact(s);
   }
   impact(s) {
-    const { G } = this, { e, p } = s, k = e.i, h = G.realm.h; s.t = 0;
+    const { G } = this, { e, p } = s, k = e.i, h = G.realm.h; s.t = 0; s.ribbon.stop();
     p.y = Math.max(p.y, h(p.x, p.z) + 0.2);
     if (k === GRAVITY) { s.hold = 2.8; s.v.set(0, 0, 0); p.y += 1.6; tone(50, 2.8, { to: 90, volume: 0.22 }); return; }
     s.orb.visible = false; HIT[k](); this.blast(p, k, e.damage, e.blast, s.v);
     const low = p.y - h(p.x, p.z) < 2.2, d = Math.hypot(p.x - G.player.p.x, p.z - G.player.p.z);
-    if (k === FIRE) { G.fx.burst(p, e.tint, 34, { speed: 10, size: 1, life: 0.6, up: 2 }); G.fx.burst(p, DARK, 7, { dust: true, speed: 3, size: 1.8, life: 1.2, up: 2, alpha: 0.4, grow: 1 }); G.fx.shell(p, e.tint, 3.6, 0.4); if (low) G.fx.decal(p.x, p.z, DARK, 2.6, 7); }
-    if (k === WATER) { G.fx.burst(p, e.tint, 28, { speed: 8, size: 0.45, life: 0.7, up: 4, gravity: 18, drag: 0.4 }); G.fx.shell(p, e.tint, 2.4, 0.35); if (low) { G.fx.ring(p, e.tint, 0.3, 3, 0.5); G.fx.decal(p.x, p.z, PUDDLE, 2, 5, 0.6); } }
+    G.fx.flare(p, e.tint, [4, 3, 3.4, 3.6, 5][k]); if (d < 45) G.post(p, k === EARTH || k === FIRE ? 0.35 : 0.2);
+    if (k === FIRE) { G.fx.explode(p, e.tint, 0.95); G.shake(0.16 * K.clamp(1 - d / 40, 0, 1)); }
+    if (k === WATER) { G.fx.burst(p, e.tint, 30, { speed: 9, size: 0.4, life: 0.8, up: 5, gravity: 18, drag: 0.4 }); G.fx.burst(p, FOAM, 14, { speed: 12, size: 0.22, life: 0.7, up: 5, gravity: 20, drag: 0.3 }); G.fx.shell(p, e.tint, 2.8, 0.35); if (low) { G.fx.ring(p, e.tint, 0.3, 3.6, 0.5); G.fx.ring(p, FOAM, 0.2, 2.2, 0.7); G.fx.decal(p.x, p.z, PUDDLE, 2.2, 5, 0.6); } }
     if (k === WIND) { for (let i = 0; i < 30; i++) { const a = rand(TAU); G.fx.glow.add(p.x + Math.cos(a), p.y + rand(-0.5, 1.5), p.z + Math.sin(a), -Math.sin(a) * 13 + Math.cos(a) * 5, rand(1, 5), Math.cos(a) * 13 + Math.sin(a) * 5, e.tint, 0.5, 0.6); } G.fx.shell(p, e.tint, 4.4, 0.4); }
     if (k === EARTH) { G.fx.shatter(p, SOIL, 13, 10, 0.55); G.fx.burst(p, SOIL, 16, { dust: true, speed: 6, size: 1.6, life: 1, up: 1.5, alpha: 0.55, grow: 1 }); if (low) { G.fx.ring(p, e.tint, 0.5, 4.5, 0.5); G.fx.decal(p.x, p.z, DARK, 2.6, 8, 0.6); } G.shake(0.35 * K.clamp(1 - d / 40, 0, 1)); }
-    G.fx.light(p, e.tint, k === FIRE ? 150 : 70);
+    if (k !== FIRE) G.fx.light(p, e.tint, 90);
   }
   blast(p, kind, damage, radius, velocity = null) {
     const { G } = this;
@@ -80,7 +81,7 @@ export class Spells {
     s.trail -= dt;
     if (s.trail <= 0) { s.trail = 0.02; const a = rand(TAU), r = rand(4, 9), y = rand(-1, 2.5); _a.set(p.x + Math.cos(a) * r, p.y + y, p.z + Math.sin(a) * r); _b.copy(p).sub(_a).multiplyScalar(1.7); G.fx.glow.add(_a.x, _a.y, _a.z, _b.x - Math.sin(a) * 6, _b.y, _b.z + Math.cos(a) * 6, e.tint, 0.5, 0.6, { drag: 0 }); }
     if (s.hold <= 0) {
-      s.orb.visible = false; HIT[GRAVITY](); this.blast(p, GRAVITY, e.damage, e.blast); G.shake(0.6);
+      s.orb.visible = false; HIT[GRAVITY](); this.blast(p, GRAVITY, e.damage, e.blast); G.shake(0.6); G.post(p, 1); G.fx.flare(p, e.tint, 9, 0.3); G.stop(0.05);
       G.fx.shell(p, e.tint, 8, 0.7); G.fx.shell(p, ELEMENTS[WATER].tint, 5, 0.5); G.fx.burst(p, e.tint, 90, { speed: 20, size: 0.8, life: 0.9 }); G.fx.ring(p, e.tint, 1, 10, 0.7); G.fx.light(p, e.tint, 300, 3);
     }
   }
@@ -101,7 +102,7 @@ export class Spells {
   explode(o) {
     const { G } = this; if (o.dead) return; o.dead = 25; o.mesh.visible = false; const p = _b.copy(o.p).clone();
     this.blast(p, FIRE, 42, 5.5); HIT[FIRE](); HIT[EARTH](); G.shake(0.4);
-    G.fx.shell(p, G.accent, 6, 0.5); G.fx.burst(p, G.accent, 60, { speed: 15, size: 1, life: 0.8, up: 2 }); G.fx.shatter(p, SOIL, 8, 11, 0.4); G.fx.decal(p.x, p.z, DARK, 4, 9); G.fx.light(p, G.accent, 260, 4);
+    G.fx.explode(p, G.accent, 1.5); G.fx.shatter(p, SOIL, 8, 11, 0.4); G.post(p, 0.6);
     if (p.distanceTo(G.player.p) < 4) G.hurt(10, p);
   }
   draw(dt) {

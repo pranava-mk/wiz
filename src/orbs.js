@@ -1,6 +1,6 @@
 // The five elements: their numbers, and how each orb looks.
 import * as THREE from 'three';
-import { time, GLSL_NOISE, bake, part, ico, lumpy, meshes, TAU } from './kit.js';
+import { time, GLSL_NOISE, bake, part, ico, lumpy, meshes, MOVING, TAU } from './kit.js';
 
 export const ELEMENTS = [
   { id: 'fire', name: 'Fire', color: '#ff6a1f', cooldown: 0.42, speed: 34, damage: 22, blast: 3.4, size: 0.42, gravity: 0, hits: 3 },
@@ -55,7 +55,7 @@ const windRingMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color('#
 
 export function makeOrb(kind) {
   const g = new THREE.Group();
-  if (kind === EARTH) g.add(meshes(rock));
+  if (kind === EARTH) g.add(meshes(rock, { material: MOVING }));
   else g.add(new THREE.Mesh(sphere, orbMaterials[kind]));
   if (kind === WIND) for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(windRing, windRingMaterial); m.rotation.set(i * 1.1, i * 2, 0); g.add(m); }
   if (kind === GRAVITY) { const d = new THREE.Mesh(diskGeometry, diskMaterial); d.rotation.x = -1.25; g.add(d); }

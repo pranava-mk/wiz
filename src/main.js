@@ -1,18 +1,17 @@
 // Wiz: the loop, the player, the camera, the rules of a run and the screens.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as K from './kit.js';
 import { REALMS, buildRealm, makeSky } from './realms.js';
+import { makeDetails } from './textures.js';
+import { Post } from './post.js';
 import { ELEMENTS, icon, GRAVITY } from './orbs.js';
 import { Fx } from './fx.js';
 import { Foes } from './foes.js';
 import { Spells } from './spells.js';
+import { Bursts, BURSTS } from './bursts.js';
 import { Wizard } from './wizard.js';
 import { input, initInput, held, hit, press, endStep } from './input.js';
-import { music, setMuted, tone, hiss, chord } from './audio.js';
+import { music, setMuted, tone, hiss, chord, thump, riser, slowIn, footstep, ambience, muffle, audioState, HIT } from './audio.js';
 const { clamp, damp, rand, TAU, R } = K;
 
 const $ = id => document.getElementById(id);
@@ -24,30 +23,34 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $('view');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (error) { $('loading').textContent = 'Wiz needs WebGL, and this browser could not start it.'; throw error; }
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; makeDetails(renderer);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1100);
 scene.fog = new THREE.Fog('#000', 20, 150);
 const hemi = new THREE.HemisphereLight('#fff', '#222', 1), sun = new THREE.DirectionalLight('#fff', 2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 2.2;
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 170 });
-const sky = makeSky(); scene.add(hemi, sun, sun.target, sky.mesh);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.65, 1);
-composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
+const sky = makeSky(renderer), post = new Post(renderer); scene.add(hemi, sun, sun.target, sky.mesh);
 
+// The scene is drawn at 1.44 million pixels at most (1600 by 900), then sharpened up to the screen. Large screens stay cool.
 let quality = 1, slow = 0;
 function resize() {
-  const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, 1.75) * quality;
-  camera.aspect = w / h; camera.fov = w < h ? 74 : 62; camera.updateProjectionMatrix();
-  renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h);
-  G.fx?.resize(h * ratio, camera.fov);
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2), out = Math.min(dpr, Math.sqrt(3.7e6 / (w * h))), ratio = Math.min(dpr, Math.sqrt(1.44e6 / (w * h))) * quality;
+  camera.aspect = w / h; lens = w < h ? 72 : 58; renderer.setPixelRatio(out); renderer.setSize(w, h, false); post.size(Math.max(2, Math.round(w * ratio)), Math.max(2, Math.round(h * ratio)));
+  G.fx?.resize(h * ratio, lens);
 }
+let lens = 58;
 
 // ---------------------------------------------------------------- shared game state
-const player = { p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: Math.PI, hp: 100, inv: 0, grounded: true, jumps: 0, blink: 0, blinkCool: 0, calm: 0, burn: 0 };
+const player = { p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: Math.PI, hp: 100, inv: 0, grounded: true, jumps: 0, blink: 0, blinkCool: 0, calm: 0, burn: 0, energy: 0 };
 const view = { yaw: 0, pitch: -0.1, dist: 7, shake: 0, aim: new THREE.Vector3(), onFoe: false };
+// Time: hits freeze it for a moment, a perfect dodge and the last blow slow it down.
+const tempo = { now: 1, to: 1, left: 0, stop: 0, witch: 0 }, wave = { at: new THREE.Vector3(), t: 9, power: 0, still: 0 }, cine = { kind: '', t: 0, life: 0, at: new THREE.Vector3(), from: new THREE.Vector3() };
 const G = {
-  scene, player, realm: null, cleared: new Set(save.cleared ?? []), accent: new THREE.Color(), score: 0, chain: 0, chainT: 0,
+  scene, camera, player, view,
+  slow(scale, seconds) { if (!calm) { tempo.to = scale; tempo.left = seconds; } }, stop(seconds) { if (!calm) tempo.stop = Math.max(tempo.stop, seconds); },
+  post(p, power, still = 0) { if (calm || (power < wave.power * (1 - wave.t * 1.6) && !still)) return; wave.at.copy(p); wave.power = power; wave.t = 0; wave.still = still; },
+  energy(n) { if (state === 'playing') player.energy = Math.min(100, player.energy + n); },
+  combo(amount) { if (amount > 8) { hits.n++; hits.t = 2.6; } }, realm: null, cleared: new Set(save.cleared ?? []), accent: new THREE.Color(), score: 0, chain: 0, chainT: 0,
   shake(a) { if (!calm) view.shake = Math.max(view.shake, a); },
   addScore(n) { G.score += n; },
   blocked(x, z, r, y) {
@@ -73,7 +76,7 @@ const G = {
   },
   hurt(amount, from) {
     if (player.inv > 0 || state !== 'playing' || travel > 0) return;
-    player.hp -= amount * (0.7 + G.cleared.size * 0.12); player.inv = 0.55; player.calm = 0; G.shake(0.35); hurtFlash = 1; hiss(0.2, { from: 900, to: 200, volume: 0.3 }); tone(160, 0.25, { type: 'sawtooth', to: 70, volume: 0.1 });
+    player.hp -= amount * (0.7 + G.cleared.size * 0.12); hits.t = 0; G.stop(0.06); thump(0.5, 40, 0.25); player.inv = 0.55; player.calm = 0; G.shake(0.35); hurtFlash = 1; hiss(0.2, { from: 900, to: 200, volume: 0.3 }); tone(160, 0.25, { type: 'sawtooth', to: 70, volume: 0.1 });
     if (from) { const dx = player.p.x - from.x, dz = player.p.z - from.z, d = Math.hypot(dx, dz) || 1; player.v.x += dx / d * 8; player.v.z += dz / d * 8; }
     if (player.hp <= 0) { player.hp = 0; finish(false); }
   },
@@ -84,11 +87,11 @@ const G = {
     if (Math.random() < 0.34) dropHeart(f.p);
   },
   wardHit(w, kind) {
-    const e = ELEMENTS[w.kind], p = _v.set(w.x, w.y + 4.5, w.z);
+    const e = ELEMENTS[w.kind], p = new THREE.Vector3(w.x, w.y + 4.5, w.z);
     if (kind !== w.kind) { if (wardHint <= 0) { wardHint = 1.5; G.ui.number(p.x, p.y + 1.5, p.z, `Needs ${e.name.toLowerCase()}`, e.tint, true); tone(180, 0.15, { type: 'triangle', to: 140, volume: 0.1 }); } return; }
     w.charge++; G.fx.shell(p, e.tint, 3 + w.charge, 0.5); G.fx.burst(p, e.tint, 26, { speed: 8, size: 0.6 }); chord([523, 659, 784].map(f => f * (1 + w.charge * 0.122)), 0.05, 0.08);
     if (w.charge < e.hits) return;
-    w.awake = true; G.addScore(500); player.hp = Math.min(100, player.hp + 35); G.fx.shell(p, e.tint, 22, 1.1); G.fx.ring(_w.set(w.x, w.y, w.z), e.tint, 2, 26, 1.2); G.fx.burst(p, e.tint, 120, { speed: 18, size: 0.9, life: 1.3 }); G.fx.light(p, e.tint, 400, 2); G.shake(0.5);
+    w.awake = true; G.energy(25); G.slow(0.3, 0.5); G.post(p, 1.2); G.fx.flare(p, e.tint, 14, 0.6); G.fx.circle(_w.set(w.x, w.y + 0.3, w.z), UP, e.tint, 9, 2.2); thump(0.8, 30, 0.8); G.addScore(500); player.hp = Math.min(100, player.hp + 35); G.fx.shell(p, e.tint, 22, 1.1); G.fx.ring(_w.set(w.x, w.y, w.z), e.tint, 2, 26, 1.2); G.fx.burst(p, e.tint, 120, { speed: 18, size: 0.9, life: 1.3 }); G.fx.light(p, e.tint, 400, 2); G.shake(0.5);
     chord([392, 523, 659, 784, 1046], 0.09, 0.12);
     for (const f of [...G.foes.list]) if (Math.hypot(f.p.x - w.x, f.p.z - w.z) < 22) G.foes.damage(f, 70, e.tint);
     const left = G.realm.wards.filter(o => !o.awake).length;
@@ -97,7 +100,9 @@ const G = {
 };
 window.wiz = G;                                             // for the curious, and for tests
 G.fx = new Fx(scene); G.foes = new Foes(G); G.spells = new Spells(G);
-const wizard = new Wizard(scene); wizard.select(0); wizard.light = G.fx.lights[0].l;
+const wizard = new Wizard(scene); wizard.select(0); wizard.light = G.fx.lights[0].l; view.kick = 0;
+const bursts = new Bursts(G); G.bursts = bursts; wizard.onStep = side => { footstep(realmIndex); if (G.realm.def.flat) return; const p = player.p; G.fx.burst(_v.set(p.x + Math.cos(player.yaw) * 0.12 * side, p.y + 0.1, p.z), DUST[realmIndex], 2, { dust: true, speed: 0.9, size: 0.5, life: 0.5, up: 0.7, alpha: 0.28, grow: 1 }); };
+const DUST = ['#a89a78', '#5a4440', '#8080b0', '#d8ccb4'].map(c => new THREE.Color(c)), hits = { n: 0, t: 0 }, burst = { t: 0, kind: 0 };
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), RED = new THREE.Color('#ff5a78');
 let state = 'title', realmIndex = 0, travel = 0, travelTo = 0, spawnT = 0, bossIn = 0, portalOpen = false, hurtFlash = 0, wardHint = 0, runTime = 0, burnT = 0;
 
@@ -123,8 +128,8 @@ function enterRealm(i) {
   const realm = realms[i] ??= buildRealm(i), d = realm.def; realmIndex = i; G.realm = realm; realm.fx = G.fx; scene.add(realm.group);
   if (realm.hologram && !realm.hologramMesh) { const h = realm.hologramMesh = wizard.hologram(realm.hologram); h.scale.setScalar(20); h.position.copy(realm.hologramAt); realm.group.add(h); realm.ticks.push(() => { h.rotation.y = Math.sin(K.time.value * 0.3) * 0.5; h.position.y = 13 + Math.sin(K.time.value * 0.5) * 1.5; }); }
   sky.set(d.sky); scene.fog.color.set(d.fog[0]); scene.fog.near = d.fog[1]; scene.fog.far = d.fog[2]; hemi.color.set(d.hemi[0]); hemi.groundColor.set(d.hemi[1]); hemi.intensity = d.hemi[2]; sun.color.set(d.sun[0]); sun.intensity = d.sun[1];
-  K.rim.value.set(d.rim); renderer.toneMappingExposure = d.exposure; G.accent.set(d.accent); G.fx.ground = realm.h; document.documentElement.style.setProperty('--accent', d.accent);
-  G.fx.clear(); G.foes.clear(); G.spells.clear(); for (const h of hearts) { h.t = 0; h.m.visible = false; }
+  K.rim.value.set(d.rim); post.u.exposure.value = d.exposure; post.u.sat.value = d.sat ?? 1.12; K.world.uSunCol.value.set(d.sun[0]).multiplyScalar(d.sun[1] / 2.6); ambience(state === 'playing' ? i : -1); G.accent.set(d.accent); G.fx.ground = realm.h; document.documentElement.style.setProperty('--accent', d.accent);
+  G.fx.clear(); G.foes.clear(); G.spells.clear(); bursts.clear(); burst.t = 0; hits.t = 0; Object.assign(tempo, { to: 1, left: 0, stop: 0, witch: 0 }); cine.kind = ''; for (const h of hearts) { h.t = 0; h.m.visible = false; }
   for (const w of realm.wards) { w.awake = w.guarded = false; w.charge = 0; }
   for (const o of realm.props) { o.dead = o.fuse = 0; o.p.set(o.home.x, o.home.y + 0.9, o.home.z); o.v.set(0, 0, 0); o.mesh.visible = true; }
   portalOpen = portal.visible = false; bossIn = 0; spawnT = 5;
@@ -136,7 +141,7 @@ function bossDown(f) {
   const first = !G.cleared.has(realmIndex); G.cleared.add(realmIndex); store.set({ cleared: [...G.cleared] });
   for (const o of [...G.foes.list]) G.foes.kill(o);
   for (const s of G.foes.shots) { s.t = 0; s.m.visible = false; }
-  G.foes.waves = []; G.foes.boss = null; G.shake(1.2); chord([262, 330, 392, 523, 659, 784, 1046], 0.12, 0.14); for (let i = 0; i < 4; i++) dropHeart(_v.set(f.p.x + rand(-4, 4), 0, f.p.z + rand(-4, 4)));
+  G.foes.waves = []; G.foes.boss = null; bursts.clear(); G.shake(1.2); G.slow(0.16, 2.1); play('fall', 2.3, f.p); chord([262, 330, 392, 523, 659, 784, 1046], 0.12, 0.14); for (let i = 0; i < 4; i++) dropHeart(_v.set(f.p.x + rand(-4, 4), 0, f.p.z + rand(-4, 4)));
   if (G.cleared.size === 4) { winIn = 4; toast('The last guardian falls', 'All four realms are free'); return; }
   portalOpen = true; travelTo = [0, 1, 2, 3].map(k => (realmIndex + 1 + k) % 4).find(k => !G.cleared.has(k)); const to = REALMS[travelTo];
   portal.position.set(0, G.realm.h(0, 0) + 3, 0); portal.visible = true; portal.scale.setScalar(0.01); portalMaterial.uniforms.uA.value.set(to.accent); portalMaterial.uniforms.uB.value.set(to.sky.uMid); portalRing.material.color.set(to.accent).multiplyScalar(2.2);
@@ -153,18 +158,21 @@ const lock = () => { if (input.touch) return; try { canvas.requestPointerLock()?
 function start() {
   if (G.cleared.size === 4) { G.cleared.clear(); store.set({ cleared: [] }); }
   Object.assign(player, { hp: 100, inv: 1, jumps: 0, blinkCool: 0 }); G.score = G.chain = 0; winIn = travel = runTime = 0;
-  enterRealm(realmIndex); show('playing'); lock(); endStep(); intro(); drawCards();
+  show('playing'); enterRealm(realmIndex); lock(); endStep(); intro(); drawCards();
 }
-const intro = () => toast(G.realm.def.name, `Wake ${G.realm.wards.length} wardstones with the element each one shows`);
+// Short films: the realm on arrival, the guardian's entrance, its fall. Any key ends one.
+function play(kind, life, at) { if (calm) return; Object.assign(cine, { kind, life, t: 0 }); cine.at.copy(at); cine.from.copy(camera.position); }
+const banner = (small, big, seconds) => { const b = $('banner'); b.classList.remove('show'); b.children[0].textContent = small; b.children[1].textContent = big; b.style.setProperty('--t', `${seconds}s`); void b.offsetWidth; b.classList.add('show'); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('show'), seconds * 1000); };
+const intro = () => { play('arrive', 3.6, player.p); toast(G.realm.def.name, `Wake ${G.realm.wards.length} wardstones with the element each one shows`); };
 function finish(won) {
   const best = Math.max(save.best ?? 0, G.score), isBest = G.score > (save.best ?? 0); save.best = best; store.set({ best });
   $('over-title').textContent = won ? 'Archmage' : 'Your light went out';
   $('over-detail').textContent = `${won ? 'All four realms are free. ' : ''}Score ${G.score.toLocaleString()}${isBest ? ', a new best' : `. Best ${best.toLocaleString()}`}.`;
   $('again').textContent = won ? 'Play again' : 'Rise again';
   if (!won) { tone(330, 1.4, { type: 'triangle', to: 60, volume: 0.2 }); G.fx.burst(_v.copy(player.p).setY(player.p.y + 1), G.accent, 90, { speed: 10, size: 0.8, life: 1.5 }); }
-  show('over'); drawCards();
+  show('over'); ambience(-1); drawCards();
 }
-function home() { show('title'); enterRealm(realmIndex); drawCards(); }
+function home() { ambience(-1); show('title'); enterRealm(realmIndex); drawCards(); }
 function choose(i) { if (i === realmIndex) return; enterRealm(i); drawCards(); tone(440 + i * 110, 0.2, { type: 'triangle', volume: 0.1 }); }
 function drawCards() {
   document.querySelectorAll('.card').forEach((c, i) => { c.setAttribute('aria-pressed', i === realmIndex); c.querySelector('i').textContent = G.cleared.has(i) ? 'Freed. ' : ''; });
@@ -174,7 +182,7 @@ $('realms').innerHTML = REALMS.map(r => `<button class="card" style="--c:${r.acc
 document.querySelectorAll('.card').forEach((c, i) => c.addEventListener('click', () => choose(i)));
 $('spells').innerHTML = ELEMENTS.map((e, i) => `<button class="spell" style="--c:${e.color}" aria-label="${e.name}"><kbd>${i + 1}</kbd>${icon(i)}<span>${e.name}</span></button>`).join('');
 const slots = [...document.querySelectorAll('.spell')]; slots.forEach((s, i) => s.addEventListener('pointerdown', () => select(i)));
-function select(i) { G.spells.selected = i; wizard.select(i); slots.forEach((s, k) => s.setAttribute('aria-pressed', k === i)); document.documentElement.style.setProperty('--el', ELEMENTS[i].color); tone(500 + i * 90, 0.07, { type: 'triangle', volume: 0.05 }); }
+function select(i) { G.spells.selected = i; wizard.select(i); slots.forEach((s, k) => s.setAttribute('aria-pressed', k === i)); document.documentElement.style.setProperty('--el', ELEMENTS[i].color); $('burst').querySelector('i').innerHTML = icon(i); if (state === 'playing') { G.fx.circle(_v.copy(player.p).setY(player.p.y + 0.15), UP, ELEMENTS[i].tint, 1.7, 0.6); } tone(500 + i * 90, 0.07, { type: 'triangle', volume: 0.05 }); }
 const resume = () => { show('playing'); lock(); endStep(); };
 $('play').addEventListener('click', start); $('again').addEventListener('click', start); $('resume').addEventListener('click', resume); $('quit').addEventListener('click', home); $('home').addEventListener('click', home);
 let muted = !!save.muted; const setSound = v => { muted = v; setMuted(v); store.set({ muted: v }); $('mute').textContent = `Sound: ${v ? 'off' : 'on'}`; }; setSound(muted); $('mute').addEventListener('click', () => setSound(!muted));
@@ -216,16 +224,22 @@ function hud(dt) {
   }
   for (; i < marks.length; i++) marks[i].el.hidden = true;
   $('score').textContent = G.score.toLocaleString(); $('best').textContent = Math.max(save.best ?? 0, G.score).toLocaleString();
+  const full = player.energy >= 100, ring = $('burst'); ring.style.setProperty('--need', 100 - player.energy); if (ring.classList.contains('full') !== full) { ring.classList.toggle('full', full); if (full) chord([784, 1175, 1568], 0.06, 0.07); }
+  hits.t -= dt; const c = $('combo'); if (hits.t <= 0) hits.n = 0; c.classList.toggle('show', hits.n > 2); if (hits.n > 2 && hits.seen !== hits.n) { c.firstChild.textContent = hits.n; c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } hits.seen = hits.n;
   $('hp').style.transform = `scaleX(${player.hp / 100})`; $('hp').style.background = player.hp > 35 ? '#5fe08a' : '#ff4d5e';
   const b = G.foes.boss; $('boss').hidden = !b; if (b) { $('boss-name').textContent = r.def.boss; $('boss-hp').style.transform = `scaleX(${clamp(b.hp / b.max, 0, 1)})`; }
   slots.forEach((s, k) => s.style.setProperty('--cd', ELEMENTS[k].cooldown < 0.9 ? 0 : (G.spells.cool[k] / ELEMENTS[k].cooldown).toFixed(3))); $('cross').classList.toggle('on', view.onFoe);
   for (const n of texts) { if (n.t <= 0) { if (!n.el.hidden) n.el.hidden = true; continue; } n.t -= dt * 1.15; n.p.y += dt * 1.8; _v.copy(n.p).project(camera); n.el.hidden = _v.z > 1; n.el.style.transform = `translate(${(_v.x + 1) / 2 * w}px,${(1 - _v.y) / 2 * h}px) translate(-50%,-50%) scale(${1 + Math.max(0, n.t - 0.8) * 2.5})`; n.el.style.opacity = Math.min(1, n.t * 2.5); }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('show');
-  hurtFlash = damp(hurtFlash, 0, 4, dt); $('hurt').style.opacity = state === 'title' ? 0 : Math.max(hurtFlash, player.hp < 30 ? 0.35 + Math.sin(K.time.value * 5) * 0.12 : 0);
+  hurtFlash = damp(hurtFlash, 0, 4, dt);
 }
 
 // ---------------------------------------------------------------- one step of the rules
-const thing = new THREE.Vector3();
+const thing = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function release() {                                          // pay the ring, start the burst film
+  if (player.energy < 100 || burst.t > 0) return; const k = G.spells.selected; player.energy = 0; burst.t = 1.5; burst.kind = k; player.inv = Math.max(player.inv, 3); player.v.set(0, Math.max(player.v.y, 3.2), 0); player.yaw = view.yaw + Math.PI; player.face = 1.5; cine.kind = '';
+  banner(`${ELEMENTS[k].name} burst`, BURSTS[k], 1.5); riser(1.35, 0.3); slowIn(); G.fx.circle(_v.copy(player.p).setY(player.p.y + 0.2), UP, ELEMENTS[k].tint, 5, 0.9); G.fx.light(_v.setY(player.p.y - 0.4), ELEMENTS[k].tint, 26, 0.5);
+}
 function aim() {                                             // what the crosshair rests on
   camera.getWorldDirection(_f); const o = camera.position, from = view.now + 0.6; let best = 95, foe = null;
   const slack = input.touch ? 1.7 : 0.45;
@@ -238,7 +252,7 @@ function aim() {                                             // what the crossha
   view.onFoe = !!foe || snap; view.aim.copy(o).addScaledVector(_f, best); if (snap) view.aim.copy(thing);
   if (foe) { const c = G.foes.center(foe); view.aim.lerp(c, foe.boss ? 0.2 : 0.85); const t = c.distanceTo(player.p) / ELEMENTS[G.spells.selected].speed; view.aim.addScaledVector(foe.v, t * 0.25); }
 }
-function cast(kind) { aim(); if (G.spells.cast(kind, wizard.tip, view.aim)) { wizard.castT = 1; player.face = 0.7; } }
+function cast(kind) { aim(); if (G.spells.cast(kind, wizard.tip, view.aim)) { wizard.cast(); player.face = 0.7; view.kick = 0.35; } }
 
 function step(dt) {
   const realm = G.realm, p = player.p, v = player.v; runTime += dt;
@@ -246,21 +260,24 @@ function step(dt) {
   if (travel > 0) { travel -= dt; if (travel <= 0.6 && travelTo !== null && realmIndex !== travelTo) { enterRealm(travelTo); player.hp = 100; intro(); return; } if (travel > 0.6) return; }
   if (winIn > 0 && (winIn -= dt) <= 0) return finish(true);
 
+  if (hit('KeyR')) release();
+  const quick = tempo.witch > 0 ? 2.4 : 1;                    // in slowed time the mage stays fast
   let mx = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0) + input.moveX, my = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0) + input.moveY;
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   view.yaw -= ((held('ArrowRight') ? 1 : 0) - (held('ArrowLeft') ? 1 : 0)) * 2.4 * dt;
   const sx = -Math.sin(view.yaw), cz = -Math.cos(view.yaw), wx = sx * my - cz * mx, wz = cz * my + sx * mx;   // camera axes to world
-  const h = realm.h(p.x, p.z), inLiquid = p.y < realm.liquidY + 0.15, speed = inLiquid ? 6 : 10.2;
-  const grip = player.grounded ? 11 : 4; v.x = damp(v.x, wx * speed, grip, dt); v.z = damp(v.z, wz * speed, grip, dt);
+  const h = realm.h(p.x, p.z), inLiquid = p.y < realm.liquidY + 0.15, speed = (inLiquid ? 6 : 10.2) * quick * (burst.t > 0 ? 0 : 1);
+  const grip = player.grounded ? 11 : 4; v.x = damp(v.x, wx * speed, grip * quick, dt); v.z = damp(v.z, wz * speed, grip * quick, dt);
   if (hit('Space') && (player.grounded || player.jumps < 2)) { player.jumps = player.grounded ? 1 : 2; v.y = 10.6; player.grounded = false; G.fx.burst(_v.set(p.x, p.y + 0.2, p.z), player.jumps > 1 ? ELEMENTS[2].tint : WHITE, player.jumps > 1 ? 16 : 6, { speed: 4, size: 0.4, life: 0.4 }); hiss(0.18, { from: 500, to: 1500, type: 'bandpass', volume: 0.12 }); }
   player.blinkCool -= dt; player.inv -= dt; player.face = (player.face ?? 0) - dt;
   if (hit('ShiftLeft', 'ShiftRight') && player.blinkCool <= 0) {
-    player.blinkCool = 1.3; player.inv = Math.max(player.inv, 0.45); player.blink = 1; const dx = l > 0.1 ? wx / Math.hypot(wx, wz) : sx, dz = l > 0.1 ? wz / Math.hypot(wx, wz) : cz;
+    player.blinkCool = 1.3 / quick; view.kick = 1; const saved = player.inv < 0.05 && G.foes.threat(); player.inv = Math.max(player.inv, 0.45);
+    if (saved && !calm) { tempo.witch = 2.2; G.slow(0.22, 2.2); player.inv = 1; player.blinkCool = 0.25; G.energy(12); G.addScore(50); slowIn(); G.post(p, 1.3); G.fx.ring(p, WHITE, 1, 16, 0.5); G.ui.number(p.x, p.y + 2.8, p.z, 'Perfect dodge', G.accent, true); } player.blink = 1; const dx = l > 0.1 ? wx / Math.hypot(wx, wz) : sx, dz = l > 0.1 ? wz / Math.hypot(wx, wz) : cz;
     for (let i = 0; i < 18; i++) { const nx = p.x + dx * 0.5, nz = p.z + dz * 0.5; if (G.blocked(nx, nz, 0.5, p.y) || Math.hypot(nx, nz) > R - 2) break; p.x = nx; p.z = nz; p.y = Math.max(p.y, realm.h(nx, nz)); G.fx.glow.add(p.x, p.y + rand(0.2, 2), p.z, 0, rand(1), 0, ELEMENTS[G.spells.selected].tint, 1, 0.5); }
     v.x = dx * 10; v.z = dz * 10; if (v.y < 0) v.y = 0; tone(300, 0.2, { to: 1400, volume: 0.1 }); hiss(0.2, { from: 3000, to: 800, volume: 0.1 });
   }
   player.blink = Math.max(0, player.blink - dt * 7);
-  v.y -= realm.def.gravity * dt; p.addScaledVector(v, dt); G.collide(p, 0.55, false);
+  v.y -= realm.def.gravity * dt * (burst.t > 0 ? 0.15 : 1); p.addScaledVector(v, dt); G.collide(p, 0.55, false);
   const out = Math.hypot(p.x, p.z); if (out > R - 2) { p.x *= (R - 2) / out; p.z *= (R - 2) / out; }
   const g = realm.h(p.x, p.z);
   if (p.y <= g || (player.grounded && v.y <= 0 && p.y - g < 0.35)) { if (!player.grounded && v.y < -9) { G.fx.burst(_v.set(p.x, g + 0.2, p.z), WHITE, 8, { speed: 4, size: 0.4, life: 0.35 }); hiss(0.1, { from: 400, volume: 0.12 }); } p.y = g; v.y = 0; player.grounded = true; player.jumps = 0; } else if (p.y - g > 0.35) { if (player.grounded) player.jumps = 1; player.grounded = false; }
@@ -277,57 +294,94 @@ function step(dt) {
   const want = player.face > 0 ? view.yaw + Math.PI : l > 0.1 ? Math.atan2(wx, wz) : player.yaw; const dy = Math.atan2(Math.sin(want - player.yaw), Math.cos(want - player.yaw)); player.yaw += dy * Math.min(1, dt * 14);
 
   if ((aimT -= dt) <= 0) { aimT = 0.08; aim(); }
-  G.spells.update(dt); G.foes.update(dt); if (state !== 'playing') return;
+  G.spells.update(dt); for (let i = 0; quick > 1 && i < 5; i++) G.spells.cool[i] = Math.max(0, G.spells.cool[i] - dt * (quick - 1)); if (quick > 1) G.spells.gap -= dt * (quick - 1); bursts.update(dt); G.foes.update(dt); if (state !== 'playing') return;
 
   // who comes next
   const awake = realm.wards.filter(w => w.awake).length, waiting = awake < realm.wards.length;
   for (const w of realm.wards) if (!w.guarded && Math.hypot(p.x - w.x, p.z - w.z) < 20) { w.guarded = true; if (!w.awake) for (let i = 0; i < 2 + Math.min(awake, 2); i++) G.foes.spawnNear(i % 2 ? 'shooter' : 'chaser', 5, 12, w); }
   if (waiting) { spawnT -= dt; const cap = 2 + awake * 2 + G.cleared.size; if (spawnT <= 0) { spawnT = Math.max(1.8, 5.2 - awake * 0.7 - G.cleared.size * 0.5); if (G.foes.list.length < Math.min(cap, 11)) G.foes.spawnNear(rand() < 0.62 ? 'chaser' : 'shooter'); } }
-  if (bossIn > 0 && (bossIn -= dt) <= 0) { const a = Math.atan2(p.x, p.z), d = out > 24 ? out - 20 : -20; let bx = Math.sin(a) * d, bz = Math.cos(a) * d; if (Math.hypot(bx, bz) > 50) bx = bz = 0; const b = G.foes.spawn('boss', bx, bz); G.shake(1); toast(b && realm.def.boss, `Weak to ${realm.def.weak.map(k => ELEMENTS[k].name.toLowerCase()).join(' and ')}`); }
+  if (bossIn > 0 && (bossIn -= dt) <= 0) { const a = Math.atan2(p.x, p.z), d = out > 24 ? out - 20 : -20; let bx = Math.sin(a) * d, bz = Math.cos(a) * d; if (Math.hypot(bx, bz) > 50) bx = bz = 0; const b = G.foes.spawn('boss', bx, bz); G.shake(1); player.inv = Math.max(player.inv, 3); b.cool = 3.2; play('boss', 3, b.p); banner('Guardian', realm.def.boss, 2.8); thump(1, 24, 1.6); tone(41, 3, { type: 'sawtooth', to: 62, volume: 0.25, attack: 0.3, cutoff: 500 }); toast('', `Weak to ${realm.def.weak.map(k => ELEMENTS[k].name.toLowerCase()).join(' and ')}`); }
 
   for (const o of hearts) if (o.t > 0) { o.t -= dt; const m = o.m.position, d = Math.hypot(m.x - p.x, m.z - p.z); if (d < 5) { m.x += (p.x - m.x) * dt * 5; m.z += (p.z - m.z) * dt * 5; } if (d < 1.1 && Math.abs(m.y - p.y) < 3) { o.t = 0; player.hp = Math.min(100, player.hp + 18); chord([784, 1175], 0.06, 0.1); G.fx.burst(m, RED, 16, { speed: 5, size: 0.5, life: 0.5 }); } o.m.visible = o.t > 0; }
   if (portalOpen && travel <= 0 && portal.scale.x > 0.9 && Math.hypot(p.x - portal.position.x, p.z - portal.position.z) < 1.8) { travel = 1.2; portalOpen = false; tone(200, 1.2, { to: 1600, volume: 0.2 }); }
 }
 
 // ---------------------------------------------------------------- camera
+const floorAt = (x, z) => Math.max(G.realm.h(x, z), G.realm.liquidY), ease = k => k * k * (3 - 2 * k), _look = new THREE.Vector3(), _q = new THREE.Quaternion();
 function placeCamera(dt) {
-  const p = player.p, t = K.time.value;
-  if (state === 'title') {                                   // the wizard, off to one side of the title
-    const a = t * 0.07 + 0.6, wide = innerWidth > 720, r = wide ? 6.6 : 8.2; camera.position.set(p.x + Math.sin(a) * r, p.y + 2.3, p.z + Math.cos(a) * r); player.yaw = a + 0.25;
-    const g = G.realm.h(camera.position.x, camera.position.z) + 0.6; if (camera.position.y < g) camera.position.y = g;
-    camera.lookAt(p.x - Math.cos(a) * (wide ? 1.9 * Math.min(1.3, camera.aspect / 1.6) : 0), p.y + (wide ? 1.6 : 1.1), p.z + Math.sin(a) * (wide ? 1.9 * Math.min(1.3, camera.aspect / 1.6) : 0)); return;
+  const p = player.p, t = K.time.value; let fov = lens;
+  if (state === 'title') {                                   // the mage, off to one side of the title
+    const a = Math.sin(t * 0.11) * 0.55 + view.yaw + Math.PI + 0.35, wide = innerWidth > 720, r = wide ? 4.9 : 7; camera.position.set(p.x + Math.sin(a) * r, p.y + 1.35 + Math.sin(t * 0.17) * 0.25, p.z + Math.cos(a) * r); player.yaw = view.yaw + Math.PI + 0.15;
+    const g = floorAt(camera.position.x, camera.position.z) + 0.5; if (camera.position.y < g) camera.position.y = g; const side = wide ? 1.35 * Math.min(1.3, camera.aspect / 1.6) : 0;
+    camera.lookAt(p.x - Math.cos(a) * side, p.y + (wide ? 1.55 : 1.1), p.z + Math.sin(a) * side); view.focus = r; setLens(wide ? 46 : lens, 1); return;
   }
   if (state === 'playing') { view.yaw -= input.lookX * 0.0023; view.pitch = clamp(view.pitch - input.lookY * 0.0021, -1.1, 0.75); }
-  input.lookX = input.lookY = 0;
+  input.lookX = input.lookY = 0; view.focus = 0;
   const cp = Math.cos(view.pitch); _f.set(-Math.sin(view.yaw) * cp, Math.sin(view.pitch), -Math.cos(view.yaw) * cp); _r.set(Math.cos(view.yaw), 0, -Math.sin(view.yaw));
-  view.y = view.y === undefined || Math.abs(view.y - p.y) > 6 ? p.y : damp(view.y, p.y, 14, dt);
-  _w.set(p.x, view.y + 2.15, p.z).addScaledVector(_r, innerWidth < 720 ? 0.5 : 1.45); let d = view.dist;
-  for (let s = 0.8; s <= view.dist; s += 0.3) { _v.copy(_w).addScaledVector(_f, -s); if (G.blocked(_v.x, _v.z, 0.25, _v.y - 0.3) || _v.y < G.realm.h(_v.x, _v.z) + 0.35) { d = Math.max(0.8, s - 0.4); break; } }
-  view.now = d < (view.now ?? d) ? d : damp(view.now ?? d, d, 5, dt); camera.position.copy(_w).addScaledVector(_f, -view.now); camera.lookAt(_v.copy(camera.position).add(_f));
-  if (view.shake > 0) { view.shake = Math.max(0, view.shake - dt * 1.6); const s = view.shake ** 2 * 0.35; camera.position.x += rand(-s, s); camera.position.y += rand(-s, s); camera.rotation.z += rand(-s, s) * 0.08; }
+  view.y = view.y === undefined || Math.abs(view.y - p.y) > 6 ? p.y : damp(view.y, p.y, 14, dt); view.lead ??= new THREE.Vector3(); view.lead.x = damp(view.lead.x, player.v.x * 0.045, 5, dt); view.lead.z = damp(view.lead.z, player.v.z * 0.045, 5, dt);
+  _w.set(p.x - view.lead.x, view.y + 2.05, p.z - view.lead.z).addScaledVector(_r, innerWidth < 720 ? 0.45 : 1.25); let d = view.dist;
+  for (let s = 0.8; s <= view.dist; s += 0.3) { _v.copy(_w).addScaledVector(_f, -s); if (G.blocked(_v.x, _v.z, 0.25, _v.y - 0.3) || _v.y < floorAt(_v.x, _v.z) + 0.35) { d = Math.max(0.8, s - 0.4); break; } }
+  view.now = d < (view.now ?? d) ? d : damp(view.now ?? d, d, 5, dt); camera.position.copy(_w).addScaledVector(_f, -view.now); camera.lookAt(_look.copy(camera.position).add(_f)); fov += Math.min(1, Math.hypot(player.v.x, player.v.z) / 24) * 7 + view.kick * 6 + (tempo.witch > 0 ? 5 : 0);
+  view.kick = damp(view.kick, 0, 6, dt); let blend = 0; _look.copy(camera.position).addScaledVector(_f, 10);
+  if (burst.t > 0) {                                          // sweep round to the mage's face, then snap back
+    const k = 1 - burst.t / 1.5, a = player.yaw + 0.95 - ease(Math.min(1, k * 1.25)) * 0.75, r = 2.7 - k * 0.5; _v.set(p.x + Math.sin(a) * r, p.y + 1.45 - k * 0.25, p.z + Math.cos(a) * r); _v.y = Math.max(_v.y, floorAt(_v.x, _v.z) + 0.4); _w.set(p.x, p.y + 2.0, p.z); blend = k > 0.93 ? 1 - ease((k - 0.93) / 0.07) : ease(Math.min(1, k * 9)); fov = 42; view.focus = r;
+  } else if (cine.kind && state === 'playing') {
+    const k = cine.t / cine.life, c = cine.at;
+    if (cine.kind === 'arrive') { const a = view.yaw + 2.4 * (1 - ease(k)), r = 34 * (1 - ease(k)) + 7, y = 21 * (1 - ease(k)) ** 1.3 + 2.4; _v.set(p.x + Math.sin(a) * r, 0, p.z + Math.cos(a) * r); _v.y = Math.max(p.y + y, floorAt(_v.x, _v.z) + 2); _w.set(p.x, p.y + 2 + (1 - k) * 2, p.z); blend = 1 - ease(clamp((k - 0.72) / 0.28, 0, 1)); fov = 50; }
+    if (cine.kind === 'boss') { const a = Math.atan2(p.x - c.x, p.z - c.z) + 0.7 - k * 0.5, r = 15 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 1.5 + k * 2.5, floorAt(_v.x, _v.z) + 0.8); _w.set(c.x, c.y + 5.6, c.z); blend = Math.min(ease(Math.min(1, k * 6)), 1 - ease(clamp((k - 0.86) / 0.14, 0, 1))); fov = 50; }
+    if (cine.kind === 'fall') { const a = Math.atan2(cine.from.x - c.x, cine.from.z - c.z) + k * 0.8, r = 17 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 3.5, floorAt(_v.x, _v.z) + 1); _w.set(c.x, c.y + 4.5, c.z); blend = Math.min(ease(Math.min(1, k * 7)), 1 - ease(clamp((k - 0.84) / 0.16, 0, 1))); fov = 46; }
+    cine.t += dt; if (cine.t >= cine.life) cine.kind = '';
+  }
+  if (blend > 0) { _q.copy(camera.quaternion); const at = camera.position.clone(); camera.position.copy(_v); camera.lookAt(_w); _q.slerp(camera.quaternion, blend); camera.position.lerpVectors(at, _v, blend); camera.quaternion.copy(_q); fov = K.lerp(lens, fov, blend); }
+  view.film = damp(view.film ?? 0, blend > 0.3 ? 1 : 0, 9, dt); document.body.classList.toggle('cine', blend > 0.3); setLens(fov, dt);
+  if (view.shake > 0) { view.shake = Math.max(0, view.shake - dt * 1.7); const s = view.shake ** 2 * 0.32, q = performance.now() / 1000; camera.position.x += Math.sin(q * 61) * s; camera.position.y += Math.sin(q * 73 + 1) * s; camera.rotation.z += Math.sin(q * 53 + 2) * s * 0.1; }
 }
+function setLens(fov, dt) { const f = dt === 1 ? fov : damp(camera.fov, fov, 10, dt); if (Math.abs(f - camera.fov) > 0.01 || camera.userData.aspect !== camera.aspect) { camera.fov = f; camera.userData.aspect = camera.aspect; camera.updateProjectionMatrix(); } }
 
 // ---------------------------------------------------------------- loop
-const STEP = 1 / 90; let last = performance.now(), bank = 0;
+const STEP = 1 / 90, SKIP = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'Space', 'ShiftLeft', 'Enter']; let last = performance.now(), bank = 0, frames = 0, tick = 0, seen = 0, beat = 16.7; const beats = [];
+// Fast screens need not make the machine hot: draw on every 2nd or 3rd refresh, 60 times a second or a little more.
+function due(now) {
+  const gap = now - seen; seen = now; if (gap > 1 && gap < 60) { beats.push(gap); if (beats.length > 40) { beat = beats.sort((a, b) => a - b)[8]; beats.length = 0; } }
+  const every = state === 'paused' || state === 'over' ? Math.round(66 / beat) : Math.max(1, Math.floor(17.2 / beat)); return ++tick % Math.max(1, every) === 0;
+}
 function frame(now) {
-  const real = Math.min((now - last) / 1000, 0.1); last = now; const dt = state === 'paused' ? 0 : real; K.time.value += dt;
+  if (!due(now)) return; const real = Math.min((now - last) / 1000, 0.1); last = now; frames++;
+  if (cine.kind && cine.t > 0.25 && cine.kind !== 'fall' && (SKIP.some(c => held(c)) || input.cast || input.moveX || input.moveY)) cine.kind = '';
+  // how fast time runs in this frame
+  tempo.left -= real; tempo.witch -= real; tempo.stop -= real; tempo.now = damp(tempo.now, tempo.left > 0 ? tempo.to : 1, tempo.left > 0 ? 22 : 7, real); const films = burst.t > 0 ? 0.1 : 1, scale = tempo.stop > 0 ? 0.02 : tempo.now * films;
+  const dt = state === 'paused' ? 0 : state === 'playing' ? real * scale : real; K.time.value += dt;
+  if (burst.t > 0 && state === 'playing') { burst.t -= real; const e = ELEMENTS[burst.kind]; player.p.y += real * 0.35; for (let i = 0; i < 3; i++) { const a = rand(TAU), r = rand(2.6, 4.5); G.fx.glow.add(player.p.x + Math.cos(a) * r, player.p.y + rand(-0.2, 2.6), player.p.z + Math.sin(a) * r, -Math.cos(a) * r * 9, rand(5, 14), -Math.sin(a) * r * 9, e.tint, rand(0.15, 0.4), 0.09); } if (burst.t <= 0) { burst.t = 0; flash = 0.85; G.shake(0.9); view.kick = 1.4; bursts.release(burst.kind); player.inv = Math.max(player.inv, 1.2); } }
   if (state === 'playing') { bank += dt; for (let n = 0; bank >= STEP && n < 10 && state === 'playing'; n++) { step(STEP); endStep(); bank -= STEP; } if (bank > STEP) bank = 0; } else { bank = 0; endStep(); }
-  placeCamera(real); camera.updateMatrixWorld();
+  placeCamera(state === 'paused' ? 0 : real); camera.updateMatrixWorld();
   if (portal.visible) { portal.scale.setScalar(damp(portal.scale.x, 1, 3, dt)); portal.lookAt(camera.position.x, portal.position.y, camera.position.z); }
   for (const h of hearts) if (h.t > 0) { h.m.rotation.y += dt * 2.5; }
-  G.realm.tick(dt); G.foes.draw(dt); G.spells.draw(dt);
-  wizard.draw(dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded, blink: player.blink, hero: state === 'title', t: K.time.value });
-  wizard.group.visible &&= state !== 'over' || player.hp > 0; if (view.now < 1.6 && state !== 'title') wizard.group.visible = false;
-  const l = wizard.light; l.position.copy(wizard.tip); l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 14 + wizard.castT * 26;
+  G.realm.tick(dt); G.foes.draw(dt); G.spells.draw(dt); K.world.uPlayer.value.copy(player.p);
+  const turn = Math.atan2(Math.sin(player.yaw - (view.was ?? player.yaw)), Math.cos(player.yaw - (view.was ?? player.yaw))) / Math.max(dt, 0.004); view.was = player.yaw; wizard.turn = damp(wizard.turn, turn, 8, dt); wizard.visible = true;
+  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z) });
+  if ((state === 'over' && player.hp <= 0) || (view.now < 1.6 && state !== 'title' && !view.film)) wizard.visible = false;
+  const l = wizard.light; l.position.copy(wizard.tip); l.position.y += 0.9; l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 3 + wizard.castT * 9 + (burst.t > 0 ? 4 : 0);
+  const key = G.fx.lights[1]; if (state === 'title') { key.l.color.set('#fff1dc'); key.power = 9; key.l.position.set(camera.position.x + Math.cos(player.yaw) * 1.6, player.p.y + 3.1, camera.position.z - Math.sin(player.yaw) * 1.6); }   // a soft key light for the portrait
   G.fx.update(dt); sky.mesh.position.copy(camera.position);
-  const d = G.realm.def.sky.uDir; _v.set(d.x, Math.max(d.y, 0.75), d.z).normalize(); sun.target.position.copy(player.p); sun.position.copy(player.p).addScaledVector(_v, 80);
-  $('fade').style.opacity = travel > 0.6 ? (1.2 - travel) / 0.6 : Math.max(0, travel / 0.6); if (state !== 'playing') $('fade').style.opacity = 0;
-  music(dt, G.realm.def.song); hud(dt); composer.render();
+  // The shadow map moves in whole texels, so edges do not crawl. It is redrawn on every 2nd frame.
+  const d = G.realm.def.sky.uDir; _v.set(d.x, Math.max(d.y, 0.62), d.z).normalize(); K.world.uSunDir.value.copy(_v);
+  if (frames % 2 === 0 || sun.userData.realm !== realmIndex) { sun.userData.realm = realmIndex; _r.crossVectors(UP, _v).normalize(); _f.crossVectors(_v, _r); const texel = 76 / 2048, a = player.p.dot(_r), b = player.p.dot(_f); sun.target.position.copy(player.p).addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_f, Math.round(b / texel) * texel - b); sun.position.copy(sun.target.position).addScaledVector(_v, 80); renderer.shadowMap.needsUpdate = true; }
+  $('fade').style.opacity = state !== 'playing' ? 0 : travel > 0.6 ? (1.2 - travel) / 0.6 : Math.max(0, travel / 0.6);
+  const fight = state !== 'playing' ? 0 : G.foes.boss ? 1 : Math.min(0.85, G.foes.list.length * 0.24); music(real, G.realm.def.song, fight); muffle(state === 'paused' ? 0.75 : burst.t > 0 ? 0.35 : tempo.now < 0.7 ? 0.65 : 0); hud(dt); look(real);
   // Lower the resolution on slow machines rather than drop frames.
-  if (document.visibilityState === 'visible' && state === 'playing') { slow = damp(slow, real, 0.8, real); if (runTime > 4 && slow > 1 / 38 && quality > 0.5) { quality *= 0.82; slow = 1 / 60; if (quality < 0.7) bloom.enabled = false; resize(); } }
+  if (document.visibilityState === 'visible' && state === 'playing') { slow = damp(slow, real, 0.9, real); if (runTime > 3 && slow > 1 / 50 && quality > 0.5) { quality *= 0.88; slow = 1 / 60; runTime = 0; resize(); } }
 }
+let flash = 0;
+function look(real) {                                         // everything the final image pass needs
+  const u = post.u, on = state === 'playing'; flash = damp(flash, 0, 5, real); u.time.value = K.time.value % 100; u.slow.value = damp(u.slow.value, on && (tempo.witch > 0 || (tempo.left > 0 && tempo.to < 0.5)) ? 1 : 0, 9, real); u.bars.value = view.film && state !== 'title' ? view.film : 0; u.flash.value = calm ? flash * 0.2 : flash;
+  u.hurt.value = on ? Math.max(hurtFlash, player.hp < 30 ? 0.4 + Math.sin(K.time.value * 5) * 0.12 : 0) : 0; u.zoom.value = calm ? 0 : Math.min(1, view.kick * 0.5 + (burst.t > 0 && burst.t < 0.35 ? 1.2 : 0)); u.dof.value = damp(u.dof.value, view.focus ? 1 : 0, 6, real); if (view.focus) u.focus.value = view.focus;
+  wave.t += real; const size = wave.still || wave.t * 1.5, k = wave.still ? 1 : 1 - wave.t / 0.6; if (k > 0 && wave.t < 0.6) { _v.copy(wave.at).project(camera); if (_v.z < 1) u.wave.value.set(_v.x / 2 + 0.5, _v.y / 2 + 0.5, size, wave.power * k); else u.wave.value.w = 0; } else u.wave.value.w = 0;
+  const d = G.realm.def.sky.uDir; _v.copy(d).normalize().multiplyScalar(400).add(camera.position); _w.copy(_v).applyMatrix4(camera.matrixWorldInverse); let shafts = null; if (_w.z < 0) { _v.project(camera); const m = Math.max(Math.abs(_v.x), Math.abs(_v.y)); if (m < 1.6) { shafts = shaftAt.set(_v.x / 2 + 0.5, _v.y / 2 + 0.5); u.rays.value = (G.realm.def.rays ?? 0.3) * K.smooth(1.6, 0.9, m); } } if (!shafts) u.rays.value = 0;
+  post.render(scene, camera, shafts);
+}
+const shaftAt = new THREE.Vector2();
 addEventListener('resize', resize);
-G.debug = { time: K.time, player, view, realms, step, enterRealm, finish, bossDown, renderer, get state() { return state; }, get quality() { return quality; }, get portalOpen() { return portalOpen; }, realm: () => realmIndex };
+G.debug = { time: K.time, player, view, realms, step, enterRealm, finish, bossDown, renderer, get state() { return state; }, get quality() { return quality; }, get portalOpen() { return portalOpen; }, realm: () => realmIndex, post, tempo, burst, cine, wizard, bursts, audio: audioState, release, get frames() { return frames; }, get beat() { return beat; } };
 // Open on the first realm that is not free yet.
 enterRealm([0, 1, 2, 3].find(i => !G.cleared.has(i)) ?? 0); select(0); drawCards(); resize(); slow = 1 / 60;
 $('loading').remove();

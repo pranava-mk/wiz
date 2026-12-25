@@ -1,33 +1,43 @@
 // Creatures and guardians: models, behaviour and elemental states.
 import * as THREE from 'three';
 import * as K from './kit.js';
+import { detail } from './textures.js';
+import { surface, smin, egg, limb } from './sculpt.js';
 import { ELEMENTS, FIRE, WATER, WIND, EARTH, GRAVITY } from './orbs.js';
-import { tone, hiss, chord } from './audio.js';
+import { tone, hiss, chord, ding, thump } from './audio.js';
 const { part, bake, cyl, cone, ico, box, sph, tor, lumpy, TAU, rand, damp } = K;
 
 const eyes = (x, y, z, c, r = 0.13, glow = 4) => [-1, 1].map(s => part(ico(r, 1), c, [s * x, y, z], [0, 0, 0], [1, 0.75, 0.6], { glow }));
 const pair = fn => [-1, 1].flatMap(fn);
+// One smooth body from soft shapes. A shape is a limb [from, to, radius, radius] or an egg [centre, radii]; mirror doubles it to the other side.
+function sculpt(shapes, color, top, { blend = 0.3, step = 0.09, mirror = true, pos, ...opts } = {}) {
+  const all = shapes.map(s => s.length === 4 ? (x, y, z) => limb(x, y, z, ...s) : (x, y, z) => egg(x, y, z, ...s)), min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+  for (const s of shapes) for (const [c, r] of s.length === 4 ? [[s[0], [s[2], s[2], s[2]]], [s[1], [s[3], s[3], s[3]]]] : [[s[0], s[1]]]) for (let i = 0; i < 3; i++) for (const k of mirror && i === 0 ? [1, -1] : [1]) { min[i] = Math.min(min[i], c[i] * k - r[i] - blend * 0.6); max[i] = Math.max(max[i], c[i] * k + r[i] + blend * 0.6); }
+  return part(surface((x, y, z) => { if (mirror) x = Math.abs(x); let d = 1e9; for (const f of all) d = smin(d, f(x, y, z), blend); return d; }, min, max, step), color, pos, undefined, 1, { top, ...opts });
+}
 
 // Each model: body parts, plus limbs { parts, at: [x, y, z], swing } that move.
 const MODELS = [
   { // Sylvan Deep: thorn beasts, blight wisps, the stag
-    chaser: { body: [part(lumpy(ico(0.95, 1), 0.3, 1.4), '#2c3a24', [0, 1.35, 0], [0, 0, 0], [1, 0.9, 1.2], { top: '#7a8c3a' }), part(lumpy(ico(0.55, 1), 0.2), '#3a2c22', [0, 1.4, 1], [0, 0, 0], 1, { top: '#6a5a34' }), ...eyes(0.24, 1.5, 1.46, '#c8ff3a'), ...Array.from({ length: 11 }, (_, i) => part(cone(0.13, 0.95, 4), '#4a2a30', [Math.cos(i * 2.4) * 0.72, 1.75 + (i % 3) * 0.16, Math.sin(i * 2.4) * 0.85], [Math.sin(i * 2.4) * 0.7, 0, -Math.cos(i * 2.4) * 0.7], 1, { top: '#c87a8a' }))],
-      limb: [part(cyl(0.12, 0.2, 1.2, 5), '#2c2a22', [0, -0.5, 0])], at: [[0.6, 1.1, 0.7], [-0.6, 1.1, 0.7], [0.6, 1.1, -0.7], [-0.6, 1.1, -0.7]], swing: 'x' },
+    chaser: { body: [sculpt([[[0, 1.62, 0.5], [0, 1.4, -0.75], 0.66, 0.46], [[0.3, 1.55, 0.6], [0.36, 1.1, 0.72], 0.34, 0.22], [[0.24, 1.4, -0.6], [0.36, 1.05, -0.72], 0.34, 0.22], [[0, 1.75, 0.9], [0, 1.55, 1.65], 0.4, 0.2], [[0, 1.42, 1.1], [0, 1.32, 1.62], 0.2, 0.13], [[0.2, 1.95, 0.95], [0.42, 2.45, 0.72], 0.13, 0.03], [[0, 1.5, -1.05], [0, 2.1, -1.8], 0.17, 0.04]], '#3a4428', '#8ba048', { blend: 0.22, step: 0.07 }), ...eyes(0.23, 1.78, 1.36, '#d8ff4a', 0.085), ...Array.from({ length: 11 }, (_, i) => part(cone(0.13, 0.95, 4), '#4a2a30', [Math.cos(i * 2.4) * 0.4, 2.05 - Math.abs(i - 5) * 0.03, 0.75 - i * 0.17], [Math.sin(i * 2.4) * 0.7, 0, -Math.cos(i * 2.4) * 0.7], 1, { top: '#c87a8a' }))],
+      limb: [sculpt([[[0, 0.05, 0], [0, -0.5, 0.08], 0.22, 0.12], [[0, -0.5, 0.08], [0, -0.95, 0], 0.11, 0.08], [[0, -1, 0.02], [0, -1.03, 0.16], 0.1, 0.06]], '#2c2a22', '#5c6236', { blend: 0.1, step: 0.05, mirror: false })], at: [[0.6, 1.1, 0.7], [-0.6, 1.1, 0.7], [0.6, 1.1, -0.7], [-0.6, 1.1, -0.7]], swing: 'x' },
     shooter: { body: [part(ico(0.5, 1), '#8dff6a', [0, 0, 0], [0, 0, 0], 1, { glow: 1.7 }), part(cone(0.85, 1.7, 7), '#24382f', [0, 0.75, 0], [0, 0, 0], 1, { top: '#4f7a5a' }), ...eyes(0.2, 0.05, 0.46, '#10240c', 0.12, 0.1), part(cone(0.4, 1.5, 6), '#2f7a4a', [0, -0.95, 0], [Math.PI, 0, 0], 1, { glow: 0.7 })],
       limb: [part(lumpy(ico(0.5, 1), 0.2), '#3f8a4a', [0.55, 0, 0], [0, 0, 0], [1.2, 0.12, 0.5], { top: '#a0e070' })], at: [[0.4, 0.3, 0], [-0.4, 0.3, 0, true]], swing: 'z', fly: 2.5 },
-    boss: { body: [part(lumpy(ico(1.5, 2), 0.24, 0.9), '#3a2f2a', [0, 3.5, -0.2], [0, 0, 0], [0.95, 0.9, 1.6], { top: '#7d8a4a' }), part(cyl(0.55, 0.95, 2.2, 8), '#4a3b30', [0, 4.7, 2], [0.7, 0, 0], 1, { top: '#8a7a54' }), part(lumpy(ico(0.72, 1), 0.12), '#e6dcc0', [0, 5.6, 3], [0, 0, 0], [0.8, 0.85, 1.5]), ...eyes(0.42, 5.75, 3.6, '#b4ff3a', 0.17, 6), part(ico(0.6, 1), '#a0ff4a', [0, 3.4, 1.7], [0, 0, 0], 1, { glow: 3 }),
-      ...pair(s => [part(cyl(0.12, 0.24, 2.6, 5), '#d8c9a0', [s * 0.95, 7, 2.6], [-0.2, 0, s * -0.65]), part(cyl(0.07, 0.17, 2.4, 5), '#d8c9a0', [s * 2.1, 8.6, 2.4], [0.3, 0, s * -0.2]), part(cyl(0.05, 0.13, 1.7, 5), '#d8c9a0', [s * 2.4, 7.9, 2.9], [0.7, 0, s * -1.1]), part(cyl(0.05, 0.12, 1.5, 5), '#d8c9a0', [s * 1.3, 8.5, 2.9], [0.6, 0, s * 0.25]), part(ico(0.16, 0), '#b4ff5a', [s * 2.35, 9.9, 2.7], [0, 0, 0], 1, { glow: 4 }), part(ico(0.16, 0), '#b4ff5a', [s * 1.15, 9.3, 3.3], [0, 0, 0], 1, { glow: 4 })]),
-      ...Array.from({ length: 9 }, (_, i) => part(lumpy(ico(0.55, 1), 0.3, 1, i), '#2c6a3a', [Math.sin(i * 2) * 0.9, 4.8, -1.9 + i * 0.36], [0, 0, 0], 1, { top: '#8fd05a' }))],
-      limb: [part(cyl(0.24, 0.42, 1.7, 6), '#3f332b', [0, -0.7, 0]), part(cyl(0.16, 0.24, 1.6, 6), '#5a4a3a', [0, -2.1, 0.1]), part(cyl(0.3, 0.36, 0.4, 6), '#1d1916', [0, -2.95, 0.15])], at: [[0.85, 3.1, 1.3], [-0.85, 3.1, 1.3], [0.85, 3.1, -1.7], [-0.85, 3.1, -1.7]], swing: 'x' },
+    boss: { body: [sculpt([[[0, 4, 1.1], [0, 3.75, -1.5], 1.12, 0.86], [[0.55, 4.2, 1.25], [0.75, 3.2, 1.35], 0.66, 0.42], [[0.45, 3.9, -1.55], [0.75, 3.1, -1.7], 0.72, 0.42], [[0, 4.5, 1.7], [0, 6.2, 2.75], 0.82, 0.46], [[0, 6.45, 2.85], [0, 6.05, 4.15], 0.46, 0.22], [[0, 6.15, 3.2], [0, 5.85, 4], 0.26, 0.15], [[0.3, 6.7, 2.7], [1.05, 6.95, 2.35], 0.16, 0.05], [[0, 4.1, -2.2], [0, 3.6, -2.8], 0.25, 0.08]], '#4a3b2c', '#a08a58', { blend: 0.42, step: 0.12 }),
+      sculpt([[[0.26, 6.8, 2.75], [1, 7.9, 2.35], 0.19, 0.16], [[1, 7.9, 2.35], [1.75, 8.7, 2.5], 0.16, 0.13], [[1.75, 8.7, 2.5], [1.95, 10, 2.2], 0.13, 0.03], [[1, 7.9, 2.35], [0.75, 9.1, 2.9], 0.13, 0.03], [[1.75, 8.7, 2.5], [2.8, 9.2, 2.9], 0.12, 0.03], [[1.4, 8.3, 2.42], [1.3, 9.6, 1.8], 0.11, 0.03], [[0.55, 7.3, 2.6], [0.7, 7.7, 3.5], 0.12, 0.03]], '#8f7a50', '#fff0c4', { blend: 0.12, step: 0.09 }),
+      ...eyes(0.36, 6.5, 3.2, '#c4ff4a', 0.13, 6), part(ico(0.5, 2), '#a0ff4a', [0, 3.9, 2], [0, 0, 0], [0.8, 1.2, 0.5], { glow: 3 }),
+      ...pair(s => [part(ico(0.13, 1), '#c4ff6a', [s * 1.95, 10.05, 2.2], [0, 0, 0], 1, { glow: 4 }), part(ico(0.11, 1), '#c4ff6a', [s * 2.82, 9.25, 2.9], [0, 0, 0], 1, { glow: 4 }), part(ico(0.11, 1), '#c4ff6a', [s * 0.75, 9.15, 2.9], [0, 0, 0], 1, { glow: 4 })]),
+      ...[[0, 5.3, 1.5, 0.85], [0, 5, 0.6, 0.95], [0, 4.7, -0.5, 0.9], [0, 4.4, -1.5, 0.75], [0, 5.9, 2.1, 0.6]].map(([x, y, z, r], i) => K.leaves([x, y, z], r, 16, '#4f8a34', '#c8e070', i + 7, 0.7))],
+      limb: [sculpt([[[0, 0.3, 0], [0, -1.3, 0.12], 0.46, 0.23], [[0, -1.3, 0.12], [0, -2.7, -0.05], 0.21, 0.15]], '#4a3b2c', '#8a7448', { blend: 0.15, step: 0.09, mirror: false }), part(cyl(0.2, 0.3, 0.42, 10), '#1d1916', [0, -2.85, 0.02])], at: [[0.85, 3.1, 1.3], [-0.85, 3.1, 1.3], [0.85, 3.1, -1.7], [-0.85, 3.1, -1.7]], swing: 'x' },
   },
   { // Emberfall: imps, burning skulls, the colossus
-    chaser: { body: [part(lumpy(ico(0.8, 1), 0.3), '#2a1d20', [0, 1.4, 0], [0, 0, 0], [1.1, 1.1, 0.9], { top: '#6e4840' }), part(ico(0.42, 1), '#ff6a1a', [0, 1.35, 0.5], [0, 0, 0], 1, { glow: 2.6 }), part(lumpy(ico(0.5, 1), 0.2), '#3a2628', [0, 2.35, 0.25], [0, 0, 0], 1, { top: '#7a4c40' }), ...eyes(0.2, 2.42, 0.68, '#ffd24a'), ...pair(s => [part(cone(0.16, 0.9, 5), '#d8b48a', [s * 0.38, 2.9, 0.2], [0, 0, s * -0.5])])],
-      limb: [part(cyl(0.2, 0.17, 0.95, 5), '#3a2628', [0, -0.4, 0]), part(lumpy(ico(0.3, 1), 0.2), '#241a1c', [0, -0.95, 0.05], [0, 0, 0], 1, { top: '#ff7a2a' })], at: [[0.42, 0.95, 0], [-0.42, 0.95, 0], [0.95, 1.85, 0.1], [-0.95, 1.85, 0.1]], swing: 'x' },
+    chaser: { body: [sculpt([[[0, 1.95, 0], [0, 1.2, 0], 0.5, 0.36], [[0.35, 2, 0], [0.8, 1.95, 0.05], 0.3, 0.27], [[0.1, 1.1, 0], [0.4, 0.95, 0], 0.32, 0.26], [[0, 2.6, 0.2], [0.44, 0.4, 0.42]], [[0, 2.38, 0.5], [0.24, 0.17, 0.2]], [[0.35, 2.65, 0.1], [0.95, 2.95, -0.1], 0.14, 0.03], [[0, 1.1, -0.3], [0, 0.7, -1.2], 0.15, 0.05], [[0, 0.7, -1.2], [0, 1.35, -1.7], 0.06, 0.03]], '#3a2226', '#9a5648', { blend: 0.18, step: 0.065 }), part(ico(0.27, 2), '#ff6a1a', [0, 1.72, 0.4], [0, 0, 0], [1, 1.1, 0.55], { glow: 2.6 }), ...eyes(0.18, 2.68, 0.56, '#ffd24a', 0.1), ...pair(s => [part(cone(0.12, 0.75, 8), '#e8c89a', [s * 0.28, 3.15, 0.15], [0.15, 0, s * -0.4])])],
+      limb: [sculpt([[[0, 0.05, 0], [0, -0.6, 0], 0.2, 0.13], [[0, -0.75, 0.06], [0.19, 0.17, 0.25]]], '#3a2226', '#8a4c40', { blend: 0.14, step: 0.055, mirror: false })], at: [[0.42, 0.95, 0], [-0.42, 0.95, 0], [0.95, 1.85, 0.1], [-0.95, 1.85, 0.1]], swing: 'x' },
     shooter: { body: [part(lumpy(ico(0.7, 1), 0.1), '#e0c8a0', [0, 0, 0], [0, 0, 0], [0.9, 1, 1], { top: '#fff0d0' }), part(box(0.7, 0.32, 0.6), '#cdb48c', [0, -0.68, 0.22]), ...pair(s => [part(ico(0.22, 1), '#ff5a10', [s * 0.27, 0.05, 0.56], [0, 0, 0], 1, { glow: 4 }), part(cone(0.17, 0.9, 5), '#54362c', [s * 0.55, 0.65, 0], [0, 0, s * -0.7])]), ...[0, 1, 2, 3, 4].map(i => part(cone(0.32, 1.4, 5), '#ff4a10', [Math.sin(i * 1.3) * 0.4, 0.75, -0.35 - (i % 2) * 0.25], [-0.6, 0, Math.sin(i * 1.3) * -0.4], 1, { glow: 1.6, top: '#ffd24a' }))],
       limb: [part(box(1.1, 0.06, 0.6), '#7a2a1c', [0.6, 0, 0], [0, 0.2, 0], 1, { top: '#c84a2a' })], at: [[0.5, 0, -0.2], [-0.5, 0, -0.2, true]], swing: 'z', fly: 2.6 },
-    boss: { body: [part(lumpy(ico(2.1, 2), 0.3, 0.7), '#241a1e', [0, 5, 0], [0, 0, 0], [1.25, 1.1, 0.9], { top: '#6e4a44' }), part(lumpy(ico(1.2, 1), 0.2), '#2c2024', [0, 3.2, 0]), part(ico(0.95, 1), '#ff7a1c', [0, 5, 1.25], [0, 0, 0], 1, { glow: 3.2 }), part(lumpy(ico(0.95, 1), 0.2), '#35262a', [0, 7.5, 0.6], [0, 0, 0], [1, 1, 1], { top: '#7a5248' }), ...eyes(0.36, 7.6, 1.45, '#ffe04a', 0.2, 6), part(box(0.9, 0.16, 0.2), '#ff6a1a', [0, 7.1, 1.4], [0, 0, 0], 1, { glow: 4 }),
-      ...pair(s => [part(cone(0.35, 2.4, 6), '#caa67c', [s * 0.95, 8.6, 0.4], [0.2, 0, s * -0.6]), part(lumpy(ico(1.1, 1), 0.35), '#2a1e22', [s * 2.6, 6.3, 0], [0, 0, 0], 1, { top: '#8a5a4c' })]), ...[0, 1, 2, 3, 4].map(i => part(cone(0.4, 1.9, 5), '#1c1417', [Math.sin(i * 2) * 1.3, 6.9 - i * 0.4, -1.4], [-0.9, 0, 0], 1, { top: '#ff8a3a' }))],
-      limb: [part(cyl(0.55, 0.42, 2, 7), '#33252a', [0, -0.9, 0]), part(cyl(0.5, 0.75, 1.6, 7), '#ff5a14', [0, -2.1, 0], [0, 0, 0], 0.72, { glow: 1.6 }), part(lumpy(ico(0.95, 1), 0.3), '#2a1e22', [0, -2.8, 0.2], [0, 0, 0], [1, 0.8, 1.15], { top: '#6e4a44' })], at: [[1.05, 3.3, 0], [-1.05, 3.3, 0], [2.9, 6.2, 0.3], [-2.9, 6.2, 0.3]], swing: 'x' },
+    boss: { body: [sculpt([[[0.85, 5.9, 0.15], [0.45, 4.7, 0.1], 1.25, 0.95], [[0, 4.4, 0], [0, 3.3, 0], 0.95, 0.85], [[0.4, 3.3, 0], [1.05, 3.1, 0], 0.7, 0.62], [[1.2, 6.5, -0.1], [2.7, 6.35, 0.1], 0.95, 0.98], [[0, 6.9, 0.2], [0, 7.6, 0.55], 0.85, 0.72], [[0, 7.1, 0.95], [0, 7, 1.15], 0.52, 0.42], [[0.1, 7.95, 1.05], [0.62, 8.05, 0.9], 0.2, 0.22], [[0, 6.4, -1.1], [0, 5.2, -1], 0.7, 0.5]], '#241c20', '#7d6058', { blend: 0.45, step: 0.15 }), part(ico(0.72, 2), '#ff7a1c', [0, 5.5, 1.22], [0, 0, 0], [1, 1.15, 0.5], { glow: 3.2 }), ...eyes(0.36, 7.72, 1.2, '#ffe04a', 0.17, 6), part(box(0.7, 0.1, 0.2), '#ff6a1a', [0, 7, 1.52], [0, 0, 0], 1, { glow: 4 }), ...pair(s => [part(box(0.09, 1.5, 0.09), '#ff6a1a', [s * 0.95, 5.3, 1.22], [0, 0, s * 0.45], 1, { glow: 3 })]),
+      ...pair(s => [sculpt([[[0.6, 8, 0.4], [1.5, 8.7, 0.35], 0.3, 0.22], [[1.5, 8.7, 0.35], [1.75, 9.9, 0.8], 0.22, 0.04]].map(([p, q, u, v]) => [[p[0] * s, p[1], p[2]], [q[0] * s, q[1], q[2]], u, v]), '#7a5a48', '#f0d0a0', { blend: 0.15, step: 0.1, mirror: false })]), ...[0, 1, 2, 3, 4].map(i => part(cone(0.4, 1.9, 5), '#1c1417', [Math.sin(i * 2) * 1.3, 6.9 - i * 0.4, -1.4], [-0.9, 0, 0], 1, { top: '#ff8a3a' }))],
+      limb: [sculpt([[[0, 0, 0], [0, -1.4, 0], 0.66, 0.46], [[0, -1.5, 0.02], [0, -2.5, 0.1], 0.5, 0.74], [[0, -2.75, 0.28], [0.72, 0.42, 0.85]]], '#241c20', '#6e544c', { blend: 0.3, step: 0.13, mirror: false }), part(tor(0.52, 0.07, 6, 18), '#ff5a14', [0, -1.45, 0], [1.57, 0, 0], 1, { glow: 2.6 })], at: [[1.05, 3.3, 0], [-1.05, 3.3, 0], [2.9, 6.2, 0.3], [-2.9, 6.2, 0.3]], swing: 'x' },
   },
   { // Neon Arcana: rune hounds, spell drones, the warden
     chaser: { body: [part(box(0.95, 0.75, 1.9), '#6a6aa8', [0, 1.35, 0], [0, 0, 0], 1, { top: '#c4c8f0' }), part(box(0.7, 0.6, 0.95), '#50508a', [0, 1.75, 1.3], [0.15, 0, 0], 1, { top: '#b0b4e0' }), part(box(0.74, 0.13, 0.1), '#ff2f9a', [0, 1.85, 1.8], [0, 0, 0], 1, { glow: 5 }), part(box(0.1, 0.1, 1.7), '#35f0ff', [0.45, 1.65, 0], [0, 0, 0], 1, { glow: 3 }), part(box(0.1, 0.1, 1.7), '#35f0ff', [-0.45, 1.65, 0], [0, 0, 0], 1, { glow: 3 }), ...pair(s => [part(cone(0.13, 0.6, 4), '#c4c8f0', [s * 0.26, 2.3, 1.05])]), part(cyl(0.03, 0.08, 1.2, 4), '#35f0ff', [0, 1.9, -1.3], [-0.8, 0, 0], 1, { glow: 2.4 })],
@@ -49,12 +59,12 @@ const MODELS = [
   },
 ];
 
-const foeMaterial = () => { const m = K.litMaterial(); m.customProgramCacheKey = () => 'foe'; return m; };
+const foeMaterial = realm => K.litMaterial({ surface: () => [detail.bark, detail.basalt, detail.metal, detail.marble][realm], scale: [0.6, 0.45, 0.35, 0.3][realm], grain: [0.75, 0.8, 0.5, 0.35][realm], local: true, gloss: realm > 1 ? 0.9 : 0, reflect: realm > 1 ? 0.5 : 0, key: `foe${realm}` });
 const baked = new Map();
 function buildFoe(realm, type) {
   const def = MODELS[realm][type], key = `${realm}${type}`;
   if (!baked.has(key)) baked.set(key, { body: bake(def.body, 7), limb: bake(def.limb, 8) });
-  const b = baked.get(key), material = foeMaterial(), group = new THREE.Group(), inner = K.meshes(b.body, { material });
+  const b = baked.get(key), material = foeMaterial(realm), group = new THREE.Group(), inner = K.meshes(b.body, { material });
   group.add(inner);
   const limbs = def.at.map(([x, y, z, flip], i) => {
     const g = K.meshes(b.limb, { material }); g.position.set(x, y, z);
@@ -107,6 +117,11 @@ export class Foes {
       return this.spawn(type, x, z);
     }
   }
+  threat() {
+    const P = this.G.player.p; for (const s of this.shots) if (s.t > 0) { _v.copy(P).sub(s.m.position); _v.y += 1; const d = _v.length(); if (d < 4.6 && _v.dot(s.v) > 0) return true; }
+    for (const f of this.list) { const d = Math.hypot(P.x - f.p.x, P.z - f.p.z); if (f.boss ? (f.attack === 'rush' && d < 9) || (f.attack === 'slam' && f.wind < 0.35 && d < 12) : (f.wind > 0 && !f.fly || f.bite > 0) && d < 4.6) return true; }
+    return this.waves.some(w => Math.abs(Math.hypot(P.x - w.x, P.z - w.z) - w.r) < 3);
+  }
   center(f, out = f.c) { return out.set(f.p.x, f.p.y + f.mid, f.p.z); }
 
   // Apply a spell hit. Elements react with the state a creature is already in.
@@ -137,7 +152,8 @@ export class Foes {
   }
   damage(f, amount, color, label = '', big = false) {
     if (!f.alive || f.born < 0.4) return;
-    f.hp -= amount; f.flash = 1; this.center(f);
+    f.hp -= amount; f.flash = 1; this.center(f); this.G.energy(Math.min(amount, 90) * 0.075); this.G.combo(amount);
+    if (amount > 8) { f.jolt = 1; ding(big ? 0.75 : 1 + Math.random() * 0.25); _v.copy(f.c).lerp(this.G.camera.position, Math.min(0.3, f.r / 8)); this.G.fx.flare(_v, color, big ? 3.4 : 2, 0.14); if (big) this.G.stop(0.045); }
     this.G.ui.number(f.c.x, f.c.y + f.r + 0.4, f.c.z, label ? `${label} ${Math.round(amount)}` : Math.round(amount), color, big);
     if (f.hp <= 0) this.kill(f);
   }
@@ -145,7 +161,7 @@ export class Foes {
     const { G } = this; f.alive = false; this.list.splice(this.list.indexOf(f), 1); G.scene.remove(f.group);
     const c = this.center(f), dark = _color.set(['#4f5a34', '#3a2628', '#55558a', '#e8dfd0'][f.realm]);
     G.fx.shatter(c, dark, f.boss ? 60 : 9, f.boss ? 17 : 9, f.boss ? 1.1 : 0.45); G.fx.burst(c, G.accent, f.boss ? 200 : 26, { speed: f.boss ? 22 : 9, size: f.boss ? 1.2 : 0.55, life: f.boss ? 1.6 : 0.8 });
-    G.fx.shell(c, G.accent, f.boss ? 16 : 2.6, f.boss ? 1.1 : 0.4); G.fx.light(c, G.accent, f.boss ? 400 : 70);
+    G.fx.shell(c, G.accent, f.boss ? 16 : 2.6, f.boss ? 1.1 : 0.4); G.fx.flare(c, G.accent, f.boss ? 26 : 4.5, f.boss ? 0.7 : 0.25); G.fx.burst(c, WHITE, f.boss ? 70 : 12, { speed: 16, size: 0.2, life: 0.9, up: 4, gravity: 14, drag: 0.7 }); if (f.boss) { G.post(c, 1.6); thump(1, 24, 1.4); } G.fx.light(c, G.accent, f.boss ? 400 : 70);
     hiss(f.boss ? 1.6 : 0.3, { from: 1200, to: 60, volume: f.boss ? 0.5 : 0.22 }); tone(f.boss ? 90 : 300, f.boss ? 1.4 : 0.22, { type: 'sawtooth', to: 40, volume: 0.1 });
     G.killed(f);
   }
@@ -219,7 +235,7 @@ export class Foes {
     const done = () => { f.attack = null; f.cool = rage ? 1.1 : 1.9; };
     if (f.attack === 'slam') {
       this.waves.push({ x: f.p.x, z: f.p.z, r: 2, puff: 0 }); if (rage) this.waves.push({ x: f.p.x, z: f.p.z, r: -5, puff: 0 });
-      G.fx.ring(_v.set(f.p.x, y, f.p.z), G.accent, 2, 30, 1.9); G.shake(0.7); hiss(0.7, { from: 700, to: 50, volume: 0.5 }); G.fx.burst(_v, G.accent, 40, { speed: 12, size: 0.8 }); done();
+      G.fx.ring(_v.set(f.p.x, y, f.p.z), G.accent, 2, 30, 1.9); G.shake(0.7); thump(0.9, 28, 0.7); G.post(_v, 1); G.fx.shatter(_v, G.accent, 10, 9, 0.35); hiss(0.7, { from: 700, to: 50, volume: 0.5 }); G.fx.burst(_v, G.accent, 40, { speed: 12, size: 0.8 }); done();
     } else if (f.attack === 'ring') {
       const n = rage ? 22 : 15; for (let i = 0; i < n; i++) { const a = i / n * TAU + f.phase; this.shoot(_w.set(f.p.x + Math.cos(a) * 2, y + 1.3, f.p.z + Math.sin(a) * 2), _v.set(Math.cos(a), 0, Math.sin(a)), 11, 11); } tone(500, 0.4, { type: 'square', to: 120, volume: 0.07 }); done();
     } else if (f.attack === 'volley') {
@@ -237,7 +253,7 @@ export class Foes {
       const s = K.smooth(0, 0.9, f.born), crouch = f.wind > 0 && !f.fly && !f.boss ? 0.78 : 1; f.group.position.copy(f.p);
       f.group.scale.set(s * (2 - crouch), s * crouch, s * (2 - crouch)); f.group.rotation.y = f.yaw + (f.held > 0 ? Math.sin(f.phase * 9) * 0.5 : 0);
       const still = f.freeze > 0 ? 0 : 1; f.gait = (f.gait ?? 0) + dt * still * (f.fly ? 13 : f.swing === 'z' ? 3.5 : f.boss ? 5 : 11) * (f.swing === 'z' ? 1 : f.moving ?? 0);
-      f.inner.position.y = f.fly ? 0 : Math.abs(Math.sin(f.gait)) * (f.boss ? 0.15 : 0.12); f.inner.rotation.x = f.attack && f.wind > 0 ? -0.18 : (f.moving ?? 0) * 0.08;
+      f.inner.position.y = f.fly ? 0 : Math.abs(Math.sin(f.gait)) * (f.boss ? 0.15 : 0.12); f.jolt = damp(f.jolt ?? 0, 0, 9, dt); f.inner.rotation.x = (f.attack && f.wind > 0 ? -0.18 : (f.moving ?? 0) * 0.08) - f.jolt * (f.boss ? 0.07 : 0.38); f.inner.position.z = -f.jolt * (f.boss ? 0.15 : 0.35);
       for (const l of f.limbs) { if (f.swing === 'x') { const arm = f.attack && f.wind > 0 && l.g.position.y > 5.9 ? -2.4 : 0; l.g.rotation.x = damp(l.g.rotation.x, Math.sin(f.gait + l.phase) * 0.7 + arm, 14, dt); } else l.g.rotation.z = Math.sin(f.gait) * 0.45; }
       f.flash = Math.max(0, f.flash - dt * 6);
       const e = f.material.emissive.setScalar(0);

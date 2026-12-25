@@ -73,7 +73,7 @@ export function initInput(canvas, game) {
     if (look?.id === e.pointerId) look = null;
   };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
-  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft']]) {
+  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR']]) {
     document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
   }
   const fire = document.getElementById('t-cast');
