@@ -29,6 +29,7 @@ export function initInput(canvas, game) {
     if (!locked() && !input.touch) game.lock();
     if (e.button === 0) { input.cast = true; pressed.add('Strike'); }
     if (e.button === 2) input.power = true;
+    if (e.button === 1) { e.preventDefault(); pressed.add('KeyT'); }
   });
   addEventListener('mouseup', e => { if (e.button === 0) input.cast = false; if (e.button === 2) input.power = false; });
   addEventListener('mousemove', e => {
@@ -73,7 +74,7 @@ export function initInput(canvas, game) {
     if (look?.id === e.pointerId) look = null;
   };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
-  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR'], ['t-lift', 'KeyE'], ['prompt', 'KeyQ']]) {
+  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR'], ['t-lift', 'KeyE'], ['prompt', 'KeyQ'], ['t-drink', 'KeyC'], ['t-lock', 'KeyT']]) {
     document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
   }
   for (const id of ['mini', 'where']) document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); game.key('Tab'); });

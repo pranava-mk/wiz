@@ -8,7 +8,7 @@ const { part, bake, meshes, cyl, cone, ico, box, tor, sph, TAU, rand, clamp, dam
 
 // ---- what a kindness is worth
 export const BOONS = {
-  heart: ['Their heart beats with yours', '25 more life'], might: ['Their arms are in your arms', 'You hit 12% harder'], swift: ['They hold the door for you', 'Powers return 15% sooner'], leech: ['They no longer need their blood', 'Each blow gives back a little life'], fury: ['They want to see it', 'The burst ring fills 40% faster'], ghost: ['They remember how to be nowhere', 'Blink returns 40% sooner'], crow: ['They fell once. They will not let you', 'A third jump'],
+  heart: ['Their heart beats with yours', '25 more life'], might: ['Their arms are in your arms', 'You hit 12% harder'], swift: ['They hold the door for you', 'Powers return 15% sooner'], leech: ['They no longer need their blood', 'Each blow gives back a little life'], fury: ['They want to see it', 'The burst ring fills 40% faster'], ghost: ['They remember how to be nowhere', 'Rolling costs 40% less breath'], crow: ['They fell once. They will not let you', 'A third jump'],
 };
 // type: gather (n things around a place), break (n things), hunt (one named creature), hold (stay in a circle for n seconds), carry (from one place to another).
 export const QUESTS = [
@@ -64,7 +64,7 @@ export class Quests {
     for (const c of L.camps) { c.pack = []; c.state = this.opened.has(`${index}-${c.i}`) ? 'open' : 'full'; c.lid.rotation.x = c.state === 'open' ? -1.5 : 0; } for (const g of L.graves) g.lit = this.lit.has(`${index}-${g.i}`); for (const w of L.wardens) { w.foe = null; w.dead = false; }
     L.quests.forEach((q, i) => { this.wipe(q); q.state = this.done.has(`${index}-${i}`) ? 'done' : 'new'; });
   }
-  wipe(q) { for (const o of q.items ?? []) o.m.removeFromParent(); Object.assign(q, { items: [], have: 0, foe: null, inside: false, wave: 0 }); }
+  wipe(q) { for (const o of q.items ?? []) o.m.removeFromParent(); Object.assign(q, { items: [], have: 0, beast: null, inside: false, wave: 0 }); }
   build(realm, index) {
     const m = models(), h = realm.h, put = (model, s, ry = 0, material = K.BARK, scale = 1) => { const g = meshes(model, { material }); g.position.set(s.x, h(s.x, s.z), s.z); g.rotation.y = ry; g.scale.setScalar(scale); realm.group.add(g); g.userData.far = true; return g; }, of = k => realm.sites.filter(s => s.kind === k), home = s => Math.atan2(-s.x, -s.z);
     const L = { solids: [], objects: [] }, keep = g => { L.objects.push(g); return g; }, wall = (x, z, r, tall) => realm.solid({ x, z, r, top: h(x, z) + tall });
@@ -81,13 +81,14 @@ export class Quests {
 
   // ---- what the player can use here
   reach() {
+    const gate = this.G.arena.prompt(); if (gate) return gate;
     const P = this.G.player.p, L = this.L, close = (s, r) => Math.hypot(s.x - P.x, s.z - P.z) < r; if (this.carry) { const q = this.carry; if (close(q.goal, 4)) return { text: `Lay down ${q.thing}`, use: () => { const it = q.items[0]; it.p.set(q.goal.x, this.realm.h(q.goal.x, q.goal.z) + 1.7, q.goal.z); it.placed = true; this.carry = null; this.finish(q); } }; return null; }
     for (const s of L.people) if (close(s, 3.4)) { const q = L.quests[s.i]; if (q.state === 'new') return { text: `Speak to ${q.who.replace(/^(The|A) /, m => m.toLowerCase())}`, use: () => this.accept(q) }; if (q.state === 'done') return { text: 'Listen', use: () => this.speak(q.who, [q.end]) }; return { text: 'Listen', use: () => this.speak(q.who, q.ask) }; }
     for (const g of L.graves) if (!g.lit && close(g, 3.6)) return { text: 'Light the lantern', use: () => this.light(g) }; for (const c of L.camps) if (c.state === 'won' && close(c.chest, 3)) return { text: 'Open the reliquary', use: () => this.open(c) };
     for (const q of L.quests) if (q.type === 'carry' && q.state === 'on' && q.items[0] && !q.items[0].placed && Math.hypot(q.items[0].p.x - P.x, q.items[0].p.z - P.z) < 3.4) return { text: `Lift ${q.thing}`, use: () => { this.carry = q; sound('fire', 0.4, { rate: 0.8 }); if (!q.waved) { q.waved = true; this.G.foes.spawnNear('chaser', 12, 20); this.G.foes.spawnNear('shooter', 12, 20); } } }; return null;
   }
   use() { const n = this.near; if (!n) return false; n.use(); this.near = null; this.G.ui.prompt(''); return true; }
-  light(g) { const { G } = this; g.lit = true; this.lit.add(`${this.index}-${g.i}`); this.save(); G.player.hp = this.life; toll(65, 0.5); sound('fire', 0.6, { rate: 0.7 }); chant(0.25, -7); G.fx.explode(g.lamp, FLAME, 0.5); G.fx.ring(V(g.x, this.realm.h(g.x, g.z), g.z), FLAME, 1, 14, 1.2); G.toast('The lantern is lit', 'If you fall, you will get up here. Press Tab to walk between lanterns.'); G.map.reveal(g.x, g.z, 74); }
+  light(g) { const { G } = this; g.lit = true; G.player.flask = 4; this.lit.add(`${this.index}-${g.i}`); this.save(); G.player.hp = this.life; toll(65, 0.5); sound('fire', 0.6, { rate: 0.7 }); chant(0.25, -7); G.fx.explode(g.lamp, FLAME, 0.5); G.fx.ring(V(g.x, this.realm.h(g.x, g.z), g.z), FLAME, 1, 14, 1.2); G.toast('The lantern is lit', 'If you fall, you will get up here. Press Tab to walk between lanterns.'); G.map.reveal(g.x, g.z, 74); }
   open(c) { const { G } = this; c.state = 'open'; this.opened.add(`${this.index}-${c.i}`); this.count(); this.save(); relic(); sound('chain', 0.4, { rate: 0.7 }); G.toast(RELICS[(this.index * 3 + c.i) % RELICS.length], '4 more life. Your burst ring is full.'); G.player.energy = 100; G.player.hp = this.life; G.addScore(400); const p = V(c.chest.x, this.realm.h(c.chest.x, c.chest.z) + 1, c.chest.z); G.fx.explode(p, PALE, 0.7); G.fx.burst(p, FLAME, 50, { speed: 5, size: 0.4, up: 5, life: 1.4 }); }
 
   accept(q) {

@@ -22,7 +22,9 @@ export const maw = ([x, y, z], rx, ry, n, long, thick, glow = 0) => [part(ico(1,
 export const ribs = (y0, y1, n, r, z = 0, thick = 0.05, open = 0.35) => Array.from({ length: n }, (_, i) => { const k = i / Math.max(1, n - 1), y = y0 + (y1 - y0) * k, q = r * (1 - Math.abs(k - 0.45) * 0.45); return [[-0.25, Math.PI / 2 - open], [Math.PI / 2 + open, Math.PI + 0.25]].map(([a, b]) => part(tor(q, thick, 6, 14, b - a), BONE, [0, y, z], [Math.PI / 2 - 0.22, 0, a], 1, { top: '#eadfc2' })); }).flat();
 export const barrel = (z0, z1, n, r, y, thick = 0.05) => Array.from({ length: n }, (_, i) => { const k = i / Math.max(1, n - 1); return [Math.PI * 1.08, Math.PI * 1.55].map(a => part(tor(r * (1 - k * 0.25), thick, 6, 12, Math.PI * 0.42), BONE, [0, y, z0 + (z1 - z0) * k], [0, 0.18, a], 1, { top: '#eadfc2' })); }).flat();
 export const chain = (a, b, n, r = 0.09, color = IRON) => Array.from({ length: n }, (_, i) => { const k = (i + 0.5) / n; return part(tor(r, r * 0.3, 5, 10), color, a.map((v, j) => v + (b[j] - v) * k), [0, i % 2 * 1.57, 0], [0.75, 1.2, 0.75], { top: '#6a6468' }); });
-export const fleshMaterial = key => K.litMaterial({ surface: () => detail.bark, scale: 0.5, bump: 0.7, grain: 0.7, local: true, gloss: 1.1, reflect: 0.18, soft: 0.22, key });
+export const fleshMaterial = key => K.litMaterial({ surface: () => detail.bark, scale: 0.5, bump: 1, grain: 0.95, local: true, gloss: 0.8, reflect: 0.1, soft: 0.16, key,
+  // Skin that has begun to rot: dark patches, black veins, wet open places and a filthy underside.
+  color: 'float rot=fbm2(vDp.xy*2.1+vDp.z*1.7), vein=abs(fbm2(vDp.zy*3.3+vDp.x*2.6+7.)-.47); vec3 skin=diffuseColor.rgb; skin=mix(skin*vec3(.34,.27,.29),skin,smoothstep(.34,.6,rot)); skin*=mix(.28,1.,smoothstep(.0,.045,vein)); skin=mix(skin,skin*vec3(1.5,.62,.5),smoothstep(.62,.74,rot)); skin*=mix(.4,1.,smoothstep(-.95,.15,normalize(vDn).y)); diffuseColor.rgb=skin;' });
 export const FLESH = K.litMaterial({ surface: () => detail.bark, scale: 0.6, bump: 0.7, grain: 0.75, gloss: 0.7, reflect: 0.08, soft: 0.25, key: 'flesh0' });
 
 // The dead that fill the land. y is up; feet, rope or stake reach the ground by themselves.

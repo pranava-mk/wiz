@@ -233,10 +233,10 @@ const _colors = {};
 const C = hex => _colors[hex] ??= new THREE.Color(hex);
 
 // The plan of a land: nails far out, then graves with lanterns, camps, people and quest places between them, and roads that join everything.
-const KINDS = { nail: [106, 158, 6], grave: [52, 150, 5], camp: [58, 168, 9], person: [20, 96, 4], place: [74, 166, 11] };
+const KINDS = { nail: [106, 158, 6], arena: [98, 138, 31], grave: [52, 150, 5], camp: [58, 168, 9], person: [20, 96, 4], place: [74, 166, 11] };
 function plan(def, rng) {
-  const sites = [{ kind: 'grave', x: 9, z: 7, r: 4, i: 0 }], count = { nail: def.nails, person: 3, place: 4, camp: 8, grave: 6 };
-  for (const kind of ['nail', 'person', 'place', 'camp', 'grave']) for (let i = 0; i < count[kind]; i++) {
+  const sites = [{ kind: 'grave', x: 9, z: 7, r: 4, i: 0 }], count = { nail: def.nails, arena: 1, person: 3, place: 4, camp: 8, grave: 6 };
+  for (const kind of ['nail', 'arena', 'person', 'place', 'camp', 'grave']) for (let i = 0; i < count[kind]; i++) {
     const [a, b, r] = KINDS[kind]; let best = null, wide = -1; for (let k = 0; k < 40; k++) { const t = kind === 'nail' ? def.turn + (i + (rng() - 0.5) * 0.35) / def.nails * TAU : rng() * TAU, d = kind === 'person' ? [20, 58, 92][i] + rng() * 8 : a + Math.sqrt(rng()) * (b - a), x = Math.cos(t) * d, z = Math.sin(t) * d, room = Math.min(...sites.map(s => Math.hypot(s.x - x, s.z - z) - s.r - r)); if (room > wide) { wide = room; best = { kind, x: Math.round(x), z: Math.round(z), r, i: kind === 'grave' ? i + 1 : i }; } if (kind === 'nail' || (kind === 'person' && !i && room > 8)) break; } sites.push(best);
   }
   // Every place joins its nearest neighbour that is closer to the middle; then some places also join sideways, so that roads make loops.
@@ -253,13 +253,15 @@ export function buildRealm(index) {
   const ways = new Float32Array(SIZE * SIZE).fill(60), stamp = (x, z, r, far) => { const X = Math.round(x + SIZE / 2), Z = Math.round(z + SIZE / 2), q = Math.ceil(r + far); for (let j = Math.max(0, Z - q); j <= Math.min(SIZE - 1, Z + q); j++) for (let i = Math.max(0, X - q); i <= Math.min(SIZE - 1, X + q); i++) { const d = Math.max(0, Math.hypot(i - SIZE / 2 - x, j - SIZE / 2 - z) - r), k = j * SIZE + i; if (d < ways[k]) ways[k] = d; } };
   for (const o of roads) for (const [x, z] of o.pts) stamp(x, z, 0, 12); for (const s of [middle, ...sites]) stamp(s.x, s.z, s.r, 12);
   const pathDistance = (x, z) => { const u = K.clamp(x + SIZE / 2, 0, SIZE - 1.001), v = K.clamp(z + SIZE / 2, 0, SIZE - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * SIZE + i; return lerp(lerp(ways[k], ways[k + 1], a), lerp(ways[k + SIZE], ways[k + SIZE + 1], a), b); };
+  const pit = sites.find(s => s.kind === 'arena');
   // Points along the roads, each with the direction of the road.
-  const along = (every, start = 9) => roads.flatMap(o => { const list = [], n = o.pts.length; for (let d = start; d < o.l - start * 0.7; d += every) { const i = Math.min(n - 2, Math.floor(d / o.l * (n - 1))), [x, z] = o.pts[i], [x2, z2] = o.pts[i + 1]; list.push({ x, z, ry: Math.atan2(x2 - x, z2 - z) }); } return list; });
+  const along = (every, start = 9) => roads.flatMap(o => { const list = [], n = o.pts.length; for (let d = start; d < o.l - start * 0.7; d += every) { const i = Math.min(n - 2, Math.floor(d / o.l * (n - 1))), [x, z] = o.pts[i], [x2, z2] = o.pts[i + 1]; if (Math.hypot(x - pit.x, z - pit.z) > pit.r + 6) list.push({ x, z, ry: Math.atan2(x2 - x, z2 - z) }); } return list; });
 
   // ---- terrain: hills lie under both the roads and the wild ground
   const n = CELLS + 1, cell = SIZE / CELLS, heights = new Float32Array(n * n), colors = new Float32Array(n * n * 3), c = new THREE.Color();
   const hill = (x, z) => def.hills ? def.hills * smooth(0.46, 0.86, fbm(x * 0.0105 + def.seed, z * 0.0105 + 3, 3) * 1.12) * smooth(16, 60, Math.hypot(x, z)) : 0;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i * cell - SIZE / 2, z = j * cell - SIZE / 2, d = Math.hypot(x, z), p = pathDistance(x, z), k = j * n + i, y = def.flat ? 0 : lerp(0.5, def.base(x, z), smooth(2.5, 10, p)) + def.outer(x, z, d) + hill(x, z); heights[k] = y; def.paint(c, x, z, y, p); colors.set([c.r, c.g, c.b], k * 3); }
+  const level = def.flat ? 0 : 1 + hill(pit.x, pit.z) * 0.6;   // the ground where the god waits is level
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i * cell - SIZE / 2, z = j * cell - SIZE / 2, d = Math.hypot(x, z), p = pathDistance(x, z), k = j * n + i; let y = def.flat ? 0 : lerp(0.5, def.base(x, z), smooth(2.5, 10, p)) + def.outer(x, z, d) + hill(x, z); if (!def.flat) { const q = Math.hypot(x - pit.x, z - pit.z); if (q < 56) y = lerp(level, y, smooth(33, 56, q)); } heights[k] = y; def.paint(c, x, z, y, p); colors.set([c.r, c.g, c.b], k * 3); }
   const normals = new Float32Array(n * n * 3), rock = def.rock ? C(def.rock) : null; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x = heights[j * n + Math.max(0, i - 1)] - heights[j * n + Math.min(CELLS, i + 1)], z = heights[Math.max(0, j - 1) * n + i] - heights[Math.min(CELLS, j + 1) * n + i], y = 2 * cell, l = Math.hypot(x, y, z); normals.set([x / l, y / l, z / l], k * 3); if (rock) { const q = smooth(0.86, 0.68, y / l); if (q > 0) { c.fromArray(colors, k * 3).lerp(rock, q); c.toArray(colors, k * 3); } } }
   const heightMap = new THREE.DataTexture(Uint16Array.from(heights, v => THREE.DataUtils.toHalfFloat(v)), n, n, THREE.RedFormat, THREE.HalfFloatType); heightMap.minFilter = heightMap.magFilter = THREE.LinearFilter; heightMap.needsUpdate = true;
   const soil = K.litMaterial(def.ground), P = 40, idx = []; for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) { const a = j * (P + 1) + i; idx.push(a, a + P + 1, a + 1, a + 1, a + P + 1, a + P + 2); } const index32 = new THREE.BufferAttribute(new Uint16Array(idx), 1);

@@ -25,7 +25,7 @@ export class Melee {
   link(name) { if (this.window <= 0 && !this.move) return 1; if (this.move && this.t < this.move.cut) return 1; this.cancel(); this.window = 1; this.linked = 0.6; this.note(name); this.earn(16, name); return 1.5; }
 
   aim(want) {                                                // the best thing to hit in front of the player
-    const { G } = this, P = G.player.p; let best = null, low = 1e9; const look = (x, y, z, r, foe) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) - r; if (d > 11 || Math.abs(y - P.y) > 7) return; const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - want), Math.cos(Math.atan2(dx, dz) - want))); if (off > 1.9 && d > 3) return; const q = d + off * 3.4; if (q < low) { low = q; best = { x, z, d, r, foe }; } };
+    const { G } = this, P = G.player.p; let best = null, low = 1e9; const look = (x, y, z, r, foe) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) - r; if (d > 11 || Math.abs(y - P.y) > 7) return; const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - want), Math.cos(Math.atan2(dx, dz) - want))); if (off > 1.9 && d > 3) return; const q = d + off * 3.4 - (foe && foe === G.view.lock ? 9 : 0); if (q < low) { low = q; best = { x, z, d, r, foe }; } };
     for (const f of G.foes.list) look(f.p.x, f.p.y, f.p.z, f.r, f); for (const w of G.realm.wards) if (!w.awake) look(w.x, w.y, w.z, 1.7, null); for (const q of G.quests?.breakable() ?? []) look(q.x, q.y, q.z, 0.8, null); return best;
   }
   begin(move, want) {
