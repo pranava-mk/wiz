@@ -74,7 +74,7 @@ export function initInput(canvas, game) {
     if (look?.id === e.pointerId) look = null;
   };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
-  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR'], ['t-lift', 'KeyE'], ['prompt', 'KeyQ'], ['t-drink', 'KeyC'], ['t-lock', 'KeyT']]) {
+  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR'], ['t-lift', 'KeyE'], ['prompt', 'KeyQ'], ['t-drink', 'KeyC'], ['t-lock', 'KeyT'], ['t-iron', 'KeyV'], ['will', 'KeyG']]) {
     document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
   }
   for (const id of ['mini', 'where']) document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); game.key('Tab'); });
