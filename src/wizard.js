@@ -55,6 +55,7 @@ export const MOVES = [
 ];
 
 const _v = V(), _w = V(), _u = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _s = V(), _e = V(), _t = V(), _g = V(), _h = V(), _d = V(), _k = V(), UP = V(0, 1, 0), WHITE = hex('#fff');
+const ORIGIN = [0, 0, 0], LOW = [0, -0.04, 0], HIGH = [0, 0.06, 0.01], SEAT = [0, -0.06, 0];
 // The inside of the coffin: dark, with a low light that comes from cracks at the bottom.
 function embers() {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 96; c.height = 240; g.fillStyle = '#050404'; g.fillRect(0, 0, 96, 240); const q = g.createRadialGradient(48, 170, 4, 48, 150, 110); q.addColorStop(0, 'rgba(255,255,255,.55)'); q.addColorStop(0.4, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(6, 6, 84, 228);
@@ -80,7 +81,7 @@ export class Wizard {
     const w = this.arms = L.regent ? greatsword() : scythe(); this.weapon = new THREE.Group(); this.group.add(this.weapon); const q = new THREE.Mesh(w.geometry, solid); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; this.weapon.add(q); this.staffGeometry = w.geometry;
     if (!L.regent) { this.glow = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.9), new THREE.MeshBasicMaterial({ color: '#000', map: embers(), side: THREE.DoubleSide })); this.glow.position.set(0, 0, -0.168); this.glow.visible = false; this.bones.box.add(this.glow); }
     // ---- moving cloth
-    const C = this.cloths = [], add = (nx, ny, o) => { const c = new Cloth(scene, nx, ny, drapeMaterial({ ...o.picture, lining: L.lining, weave: o.weave }), o); Object.assign(c, { bone: o.bone, long: o.long, wide: o.wide, gust: o.gust, kind: o.kind, pin: o.pin, flare: o.flare, pins: new Float32Array(nx * 3) }); C.push(c); return c; };
+    const C = this.cloths = [], add = (nx, ny, o) => { const c = new Cloth(scene, nx, ny, drapeMaterial({ ...o.picture, lining: L.lining, weave: o.weave }), o); Object.assign(c, { bone: o.bone, long: o.long, wide: o.wide, gust: o.gust, kind: o.kind, pin: o.pin, flare: o.flare, pins: new Float32Array(nx * 3), local: Float32Array.from({ length: nx * 3 }, (_, i) => o.pin(Math.floor(i / 3) / (nx - 1))[i % 3]) }); C.push(c); return c; };
     const gap = L.regent ? 0.16 : 0.34, ring = (rx, rz, y) => u => { const a = gap + u * (TAU - 2 * gap); return [Math.sin(a) * rx, y, Math.cos(a) * rz]; }, away = u => { const a = gap + u * (TAU - 2 * gap); return [Math.sin(a), Math.cos(a)]; };
     if (L.regent) {
       add(19, 11, { bone: 'hips', long: 0.8, wide: 0.24, gust: 0.4, kind: 'skirt', pin: ring(0.176, 0.15, 0.03), flare: away, stiff: 3, fine: 3, pleats: 13, deep: 0.014, weave: [22, 14], picture: garment(1536, 512, { ...robe, seed: 11, seams: [0.13, 0.28, 0.41, 0.59, 0.72, 0.87], bands: [[0.7, 0.8]], edges: [0.008, 0.992], patches: 3, blood: 6, wedges: 26, torn: 0.75 }) });
@@ -232,16 +233,17 @@ export class Wizard {
     const got = this.grasp('R', this.wp, this.wq, 1); got.applyMatrix4(_m.copy(_m2).invert()); this.weapon.position.copy(got); this.weapon.quaternion.copy(this.wq); this.weapon.scale.y = 1 + (this.cutting ? 0.05 : 0); { const p = this.pose.handL; if (this.leftK < 0.98) this.bones.handL.rotation.set(p[0], p[1], p[2]); }
     if (this.leftK > 0.02) { _s.set(0, this.arms.left * (m ? lerp(1.15, 0.75, this.phase(m, this.moveT)) : 0.95), 0).applyQuaternion(this.wq).add(got); this.grasp('L', _s, this.wq, this.leftK); }
   }
-  capsule(a, b, r, A = [0, 0, 0], B = [0, 0, 0]) { _v.set(...A).applyMatrix4(this.bones[a].matrixWorld); _w.set(...B).applyMatrix4(this.bones[b].matrixWorld); return [_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, r * this.scale]; }
+  capsule(out, a, b, r, A = ORIGIN, B = ORIGIN) { _v.fromArray(A).applyMatrix4(this.bones[a].matrixWorld).toArray(out, 0); _v.fromArray(B).applyMatrix4(this.bones[b].matrixWorld).toArray(out, 3); out[6] = r * this.scale; }
   simulate(dt, s) {
     const far = this.last.distanceTo(s.p) > 3 || this.cape.fresh, yaw = s.yaw + this.spin, sn = Math.sin(yaw), cs = Math.cos(yaw), S = this.scale; if (far) this.fresh = true; this.last.copy(s.p); this.cape.fresh = false;
     for (const c of this.cloths) {
-      const m = this.bones[c.bone].matrixWorld; for (let i = 0; i < c.nx; i++) { _v.set(...c.pin(i / (c.nx - 1))).applyMatrix4(m); c.pins[i * 3] = _v.x; c.pins[i * 3 + 1] = _v.y; c.pins[i * 3 + 2] = _v.z; }
+      const m = this.bones[c.bone].matrixWorld; for (let i = 0; i < c.nx; i++) { _v.fromArray(c.local, i * 3).applyMatrix4(m).toArray(c.pins, i * 3); }
       if (far) c.lay((u, k) => { const i = Math.round(u * (c.nx - 1)) * 3, [ox, oz] = c.flare(u), w = c.wide * k * S; return [c.pins[i] + (cs * ox + sn * oz) * w, c.pins[i + 1] - k * c.long * S * 0.98, c.pins[i + 2] + (-sn * ox + cs * oz) * w]; });
     }
-    if (dt <= 0) { for (const c of this.cloths) c.show(); return; } const R = this.look.regent ? 0.1 : 0.106, legs = [this.capsule('legL', 'shinL', R + 0.012), this.capsule('legR', 'shinR', R + 0.012), this.capsule('shinL', 'footL', R), this.capsule('shinR', 'footR', R)], torso = this.capsule('hips', 'chest', 0.17, [0, -0.04, 0], [0, 0.06, 0.01]), seat = this.capsule('hips', 'hips', 0.145, [0, -0.06, 0], [0, 0, 0]);
-    const gust = 1.7 + Math.sin(s.t * 0.9) * 1.2 + Math.sin(s.t * 0.37 + 1) * 0.6, lift = s.burst > 0 ? 10 : 0, w = [gust * 0.9 - s.v.x * 0.3, lift + (s.grounded ? 0 : -s.v.y * 0.55), gust * 0.55 - s.v.z * 0.3], n = Math.min(3, Math.max(1, Math.round(dt * 60))), h = dt / n, capeBalls = [torso, ...legs.map(l => [...l.slice(0, 6), l[6] * 1.3])], skirtBalls = [...legs, seat];
-    for (const c of this.cloths) { c.floor = s.floor + 0.03; const wind = w.map(x => x * c.gust), balls = c.kind === 'skirt' ? skirtBalls : capeBalls; for (let i = 0; i < n; i++) c.step(h, c.pins, balls, wind, s.t); c.show(); }
+    if (dt <= 0) { for (const c of this.cloths) c.show(); return; } const R = this.look.regent ? 0.1 : 0.106, B = this.balls ??= (() => { const legs = [0, 1, 2, 3].map(() => new Float32Array(7)), wide = legs.map(() => new Float32Array(7)), torso = new Float32Array(7), seat = new Float32Array(7); return { legs, wide, torso, seat, cape: [torso, ...wide], skirt: [...legs, seat], wind: [0, 0, 0] }; })();
+    this.capsule(B.legs[0], 'legL', 'shinL', R + 0.012); this.capsule(B.legs[1], 'legR', 'shinR', R + 0.012); this.capsule(B.legs[2], 'shinL', 'footL', R); this.capsule(B.legs[3], 'shinR', 'footR', R); this.capsule(B.torso, 'hips', 'chest', 0.17, LOW, HIGH); this.capsule(B.seat, 'hips', 'hips', 0.145, SEAT); for (let i = 0; i < 4; i++) { B.wide[i].set(B.legs[i]); B.wide[i][6] *= 1.3; }
+    const gust = 1.7 + Math.sin(s.t * 0.9) * 1.2 + Math.sin(s.t * 0.37 + 1) * 0.6, lift = s.burst > 0 ? 10 : 0, wx = gust * 0.9 - s.v.x * 0.3, wy = lift + (s.grounded ? 0 : -s.v.y * 0.55), wz = gust * 0.55 - s.v.z * 0.3, n = Math.min(3, Math.max(1, Math.round(dt * 60))), h = dt / n;
+    for (const c of this.cloths) { c.floor = s.floor + 0.03; const wind = B.wind, balls = c.kind === 'skirt' ? B.skirt : B.cape; wind[0] = wx * c.gust; wind[1] = wy * c.gust; wind[2] = wz * c.gust; for (let i = 0; i < n; i++) c.step(h, c.pins, balls, wind, s.t); c.show(); }
   }
   draw(dt, s) {
     const { p, blink, hero, t } = s, L = this.look, b = this.bones;
