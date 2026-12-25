@@ -35,7 +35,7 @@ const sky = makeSky(renderer), post = new Post(renderer); scene.add(hemi, sun, s
 let quality = 1, slow = 0;
 function resize() {
   const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2), out = Math.min(dpr, Math.sqrt(2.8e6 / (w * h))), ratio = Math.min(dpr, Math.sqrt(1.25e6 / (w * h))) * quality;
-  camera.aspect = w / h; lens = w < h ? 72 : 58; renderer.setPixelRatio(out); renderer.setSize(w, h, false); post.size(Math.max(2, Math.round(w * ratio)), Math.max(2, Math.round(h * ratio)));
+  document.documentElement.style.setProperty('--ui', clamp(Math.min(w / 1500, h / 840), 1, 2.4).toFixed(2)); camera.aspect = w / h; lens = w < h ? 72 : 58; renderer.setPixelRatio(out); renderer.setSize(w, h, false); post.size(Math.max(2, Math.round(w * ratio)), Math.max(2, Math.round(h * ratio)));
   G.fx?.resize(h * ratio, lens);
 }
 let lens = 58;
