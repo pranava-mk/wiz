@@ -13,6 +13,7 @@ import { Foes } from './foes.js';
 import { Spells } from './spells.js';
 import { Bursts } from './bursts.js';
 import { Wizard, LOOKS } from './wizard.js';
+import { makeMatter } from './forge.js';
 import { Slash } from './slash.js';
 import { Melee, RANKS } from './melee.js';
 import { Quests } from './quests.js';
@@ -32,7 +33,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $('view');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (error) { $('loading').textContent = 'Wiz needs WebGL, and this browser could not start it.'; throw error; }
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; makeDetails(renderer);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; makeDetails(renderer); makeMatter(renderer);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1100);
 scene.fog = new THREE.Fog('#000', 20, 150);
 const hemi = new THREE.HemisphereLight('#fff', '#222', 1), sun = new THREE.DirectionalLight('#fff', 2);
@@ -363,7 +364,7 @@ function step(dt) {
   G.chainT -= dt;
 
   wish -= dt; if (busy || player.drink > 0) { /* hands are not free */ } else if (wish > 0 && cast(G.spells.selected)) wish = 0; else if (input.power || held('KeyF')) cast(G.spells.selected); if (hit('KeyQ')) G.quests.use();
-  const want = player.roll ? (player.roll.back ? player.yaw : Math.atan2(player.roll.dx, player.roll.dz)) : melee.move && melee.t < melee.move.go ? melee.yaw : player.face > 0 ? view.yaw + Math.PI : l > 0.1 ? Math.atan2(wx, wz) : player.yaw; const dy = Math.atan2(Math.sin(want - player.yaw), Math.cos(want - player.yaw)); player.yaw += dy * Math.min(1, dt * (melee.move || player.roll ? 30 : 14));
+  const want = player.roll ? (player.roll.back ? player.yaw : Math.atan2(player.roll.dx, player.roll.dz)) : melee.move && melee.t < melee.move.go ? melee.yaw : player.face > 0 ? view.yaw + Math.PI : view.lock && !run ? Math.atan2(view.lock.p.x - p.x, view.lock.p.z - p.z) : l > 0.1 ? Math.atan2(wx, wz) : player.yaw; const dy = Math.atan2(Math.sin(want - player.yaw), Math.cos(want - player.yaw)); player.yaw += dy * Math.min(1, dt * (melee.move || player.roll ? 30 : 14));
 
   if ((aimT -= dt) <= 0) { aimT = 0.08; aim(); }
   G.spells.update(dt); for (let i = 0; quick > 1 && i < 5; i++) G.spells.cool[i] = Math.max(0, G.spells.cool[i] - dt * (quick - 1)); if (quick > 1) G.spells.gap -= dt * (quick - 1); G.foes.update(dt); if (state !== 'playing') return; G.mind.update(dt); if (state !== 'playing') return; G.quests.update(dt); if (state !== 'playing') return;
@@ -416,7 +417,7 @@ const STEP = 1 / 90, SKIP = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'Space', 'S
 // Fast screens need not make the machine hot: draw on every 2nd or 3rd refresh, 60 times a second or a little more.
 function due(now) {
   const gap = now - seen; seen = now; if (gap > 1 && gap < 60) { beats.push(gap); if (beats.length > 40) { beat = beats.sort((a, b) => a - b)[8]; beats.length = 0; } }
-  const every = state === 'paused' || state === 'map' || state === 'over' || state === 'story' ? Math.round(66 / beat) : Math.max(1, Math.floor(17.2 / beat)); return ++tick % Math.max(1, every) === 0;
+  const every = state === 'paused' || state === 'map' || (state === 'over' && !(player.hp <= 0 && wizard.fallen < 2.5)) || state === 'story' ? Math.round(66 / beat) : Math.max(1, Math.floor(17.2 / beat)); return ++tick % Math.max(1, every) === 0;
 }
 function frame(now) {
   if (!due(now)) return; const real = Math.min((now - last) / 1000, 0.1); last = now; frames++;
@@ -431,9 +432,9 @@ function frame(now) {
   for (const h of hearts) if (h.t > 0) { h.m.rotation.y += dt * 2.5; }
   G.realm.tick(dt); G.realm.cull(real, camera.position); G.foes.draw(dt); G.quests.draw(dt); G.slash.update(dt); G.arena.draw(dt); G.spells.draw(dt); G.rites.update(dt); G.gore.update(dt, real); K.world.uPlayer.value.copy(player.p);
   const turn = Math.atan2(Math.sin(player.yaw - (view.was ?? player.yaw)), Math.cos(player.yaw - (view.was ?? player.yaw))) / Math.max(dt, 0.004); view.was = player.yaw; wizard.turn = damp(wizard.turn, turn, 8, dt); wizard.visible = true;
-  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', roll: player.roll ? Math.min(1, player.roll.t / player.roll.life) : 0, back: !!player.roll?.back, drink: player.drink, t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z), h: floorAt }); melee.trail(); if (state === 'playing') G.map.update(real);
-  if ((state === 'over' && player.hp <= 0) || (view.now < 1.6 && state !== 'title' && !view.film)) wizard.visible = false;
-  const l = wizard.light; l.position.copy(wizard.tip); l.position.y += 0.9; l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 3 + wizard.castT * 9 + (burst.t > 0 ? 4 : 0);
+  wizard.draw(burst.t > 0 ? real * 0.9 : tempo.witch > 0 ? Math.min(real, dt * 2.4) : dt, { p: player.p, v: player.v, yaw: player.yaw, grounded: player.grounded && burst.t <= 0, blink: player.blink, hero: state === 'title', roll: player.roll ? Math.min(1, player.roll.t / player.roll.life) : 0, back: !!player.roll?.back, drink: player.drink, t: K.time.value, burst: burst.t, floor: G.realm.h(player.p.x, player.p.z), h: floorAt, fight: !!G.foes.boss || G.foes.list.some(f => !f.sleep && !f.ally && f.p.distanceTo(player.p) < 16), lock: view.lock, dead: state === 'over' && player.hp <= 0 }); melee.trail(); if (state === 'playing') G.map.update(real);
+  if (view.now < 1.6 && state !== 'title' && !view.film) wizard.visible = false;
+  const l = wizard.light; l.position.copy(wizard.tip); l.position.y += 0.9; l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 0.06 + wizard.castT * 9 + (burst.t > 0 ? 4 : 0);
   const key = G.fx.lights[1]; if (state === 'title') { key.l.color.set('#fff1dc'); key.power = 9; key.l.position.set(camera.position.x + Math.cos(player.yaw) * 1.6, player.p.y + 3.1, camera.position.z - Math.sin(player.yaw) * 1.6); }   // a soft key light for the portrait
   G.fx.update(dt); sky.mesh.position.copy(camera.position);
   // The shadow map moves in whole texels, so edges do not crawl. It is redrawn on every 2nd frame.
