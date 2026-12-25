@@ -97,6 +97,7 @@ export class Foes {
     for (const s of this.shots) { s.t = 0; s.m.visible = false; }
     this.list = []; this.boss = null; this.waves = [];
   }
+  prepare(i, compile) { for (const type of ['chaser', 'shooter', 'boss']) { const pool = this.pools[`${i}${type}`] ??= []; if (!pool.length) pool.push(buildFoe(i, type)); compile(pool[0].group); } }
   spawn(type, x, z) {
     const { G } = this, i = G.realm.index, pool = this.pools[`${i}${type}`] ??= [];
     let f = pool.find(e => !e.alive && !this.list.includes(e));

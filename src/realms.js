@@ -315,7 +315,7 @@ function buildForest({ realm, group, rng, h, spots, block, colliders }) {
     parts.push(part(bend(new THREE.CylinderGeometry(0.26, 0.8, tall, 14, 12), tw), '#6a5444', [0, tall / 2 - 0.6, 0], [0, 0, 0], 1, { top: '#8d7560' }));
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4 + seed, r = i ? 2 + (i % 3) * 0.95 : 0, y = tall - 1.7 + (i % 4) * 1.25 + (i ? 0 : 2.6);
-      parts.push(leaves([Math.cos(a) * r, y, Math.sin(a) * r], 2.5 - (i % 3) * 0.3, Math.round(26 * dense), leaf, leafTop, seed * 31 + i));
+      parts.push(leaves([Math.cos(a) * r, y, Math.sin(a) * r], 2.5 - (i % 3) * 0.3, Math.round(18 * dense), leaf, leafTop, seed * 31 + i));
       if (i && i < 6 && dense === 1) parts.push(part(bend(new THREE.CylinderGeometry(0.06, 0.19, 3.6, 7, 3), v => { v.x += (v.y / 3.6) ** 2 * 0.5; }), '#6a5444', [Math.cos(a) * r * 0.5, y - 1.5, Math.sin(a) * r * 0.5], [Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75]));
     }
     if (dense === 1) for (let i = 0; i < 3; i++) {
@@ -324,11 +324,11 @@ function buildForest({ realm, group, rng, h, spots, block, colliders }) {
     }
     return bake(parts, seed);
   };
-  const near = spots(58, 15, R, 3.4), far = spots(170, R + 2, 116, 2.6, { path: 0 }); block(near, 1.05, 12);
+  const near = spots(58, 15, R, 3.4), far = spots(130, R + 2, 116, 2.6, { path: 0 }); block(near, 1.05, 12);
   const kinds = [[1, 13, '#3f7d2c', '#a6d850'], [2, 16, '#2c6b3c', '#7cc66a'], [3, 12, '#b5702a', '#ffd968']], kind = i => (_, k) => (k % 6 === 5 ? 2 : k % 2) === i;
   kinds.forEach(([seed, tall, low, high], i) => {
     scatter(group, tree(seed, tall, low, high), near.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.05 })), { material: K.BARK });
-    scatter(group, tree(seed, tall, low, high, 0.45), far.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.45 })), { material: K.BARK, shadow: false });
+    scatter(group, tree(seed, tall, low, high, 0.55), far.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.45 })), { material: K.BARK, shadow: false });
   });
 
   // Elven arches over the paths, with carved leaf tips.
@@ -362,7 +362,7 @@ function buildForest({ realm, group, rng, h, spots, block, colliders }) {
 const blocked = (block, list, r, top) => { block(list, r, top); return list; };
 // Grass takes its colour from the ground below it. It is cut into tiles, and only tiles near the player are drawn.
 function grass(realm, group, list, rng) {
-  const blade = (x, z, r, hh, w = 0.085) => part(bend(new THREE.PlaneGeometry(w, hh, 1, 3).translate(0, hh / 2, 0), v => { const k = Math.max(0, v.y / hh); v.x *= 1 - k ** 1.6 * 0.96; v.z += k * k * 0.3; }), '#b9c2a4', [x, 0, z], [0, r, 0], 1, { top: '#fbffc4', jitter: 0.06 });
+  const blade = (x, z, r, hh, w = 0.085) => part(bend(new THREE.PlaneGeometry(w, hh, 1, 2).translate(0, hh / 2, 0), v => { const k = Math.max(0, v.y / hh); v.x *= 1 - k ** 1.6 * 0.96; v.z += k * k * 0.3; }), '#b9c2a4', [x, 0, z], [0, r, 0], 1, { top: '#fbffc4', jitter: 0.06 });
   const tuft = bake([blade(0, 0, 0, 0.8), blade(0.17, 0.1, 1.3, 0.62), blade(-0.15, 0.13, 2.5, 0.7), blade(0.04, -0.18, 3.7, 0.55), blade(-0.12, -0.12, 5, 0.66)]);
   const normal = tuft.solid.attributes.normal; for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, 1, 0);   // blades take their light from the sky, not from their thin faces
   const tiles = new Map(), T = 16;

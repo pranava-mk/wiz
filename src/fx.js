@@ -21,7 +21,7 @@ class Particles {
       uniforms: { uScale: { value: 500 } },
       vertexShader: `attribute vec4 aColor; attribute float aSize; varying vec4 vC; uniform float uScale;
         void main(){ vC=aColor; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
-        gl_PointSize = aSize<=0. ? 0. : min(aSize*uScale/max(-mv.z,.1), 220.); }`,
+        gl_PointSize = aSize<=0. ? 0. : min(aSize*uScale/max(-mv.z,.1), 150.); }`,
       fragmentShader: `varying vec4 vC; void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard;
         float a=${additive ? 'pow(1.-d,1.6)' : 'smoothstep(1.,.35,d)'}; gl_FragColor=vec4(vC.rgb,vC.a*a);
         #include <tonemapping_fragment>
@@ -167,7 +167,7 @@ export class Fx {
   // A full explosion: flash, fireball, sparks, smoke, ground ring and scorch. k is its size.
   explode(p, color, k = 1) {
     this.flare(p, color, 5.5 * k, 0.2); this.shell(p, color, 4 * k, 0.45); this.shell(p, WHITE, 2.2 * k, 0.22, 0.8); this.light(p, color, 190 * k, 4.5); const low = p.y - this.ground(p.x, p.z) < 2.5 * k;
-    this.burst(p, color, Math.round(20 * k), { speed: 5 * k, size: 1.5 * k, life: 0.55, up: 2 }); this.burst(p, _hot.copy(color).lerp(WHITE, 0.6), Math.round(26 * k), { speed: 19 * Math.sqrt(k), size: 0.24, life: 0.8, up: 4, gravity: 16, drag: 0.6 }); this.burst(p, SMOKE, Math.round(6 * k), { dust: true, speed: 3 * k, size: 2 * k, life: 1.5, up: 2, alpha: 0.3, grow: 1.2 });
+    this.burst(p, color, Math.round(11 + 3 * k), { speed: 5 * k, size: 1.5 * k, life: 0.5, up: 2 }); this.burst(p, _hot.copy(color).lerp(WHITE, 0.6), Math.round(26 * k), { speed: 19 * Math.sqrt(k), size: 0.24, life: 0.8, up: 4, gravity: 16, drag: 0.6 }); this.burst(p, SMOKE, Math.round(3 + 2 * k), { dust: true, speed: 3 * k, size: 2 * k, life: 1.5, up: 2, alpha: 0.3, grow: 1.2 });
     if (low) { this.ring(p, color, 0.5, 6 * k, 0.5); this.ring(p, WHITE, 0.3, 4 * k, 0.32); this.decal(p.x, p.z, DARK, 2.7 * k, 8); this.decal(p.x, p.z, color, 1.7 * k, 1.6, 0.8, true); }
   }
   shatter(p, color, n, speed = 9, size = 0.4) {

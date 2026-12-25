@@ -76,7 +76,7 @@ export function leaves(center, radius, count, color, top, seed, flat = 0.75) {
   const random = seeded(seed), pos = [], uv = [], nor = [], p = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     const y = 1 - 2 * (i + 0.5) / count, r = Math.sqrt(1 - y * y), t = i * 2.39996; n.set(Math.cos(t) * r, y, Math.sin(t) * r);
-    p.copy(n).multiplyScalar(radius * (0.72 + random() * 0.32)); p.y *= flat; const size = radius * (0.5 + random() * 0.28);
+    p.copy(n).multiplyScalar(radius * (0.72 + random() * 0.32)); p.y *= flat; const size = radius * (0.56 + random() * 0.28);
     q.set(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(1.5).add(n).normalize(); a.set(random() - 0.5, random() - 0.5, random() - 0.5).cross(q).normalize().multiplyScalar(size); b.crossVectors(q, a);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { const x = p.x + a.x * u + b.x * v, yy = p.y + a.y * u + b.y * v, z = p.z + a.z * u + b.z * v; pos.push(x, yy, z); uv.push(u / 2 + 0.5, v / 2 + 0.5); const l = Math.hypot(x, yy + radius * 0.35, z) || 1; nor.push(x / l, (yy + radius * 0.35) / l, z / l); }
   }

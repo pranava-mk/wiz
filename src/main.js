@@ -31,10 +31,10 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 170 });
 const sky = makeSky(renderer), post = new Post(renderer); scene.add(hemi, sun, sun.target, sky.mesh);
 
-// The scene is drawn at 1.44 million pixels at most (1600 by 900), then sharpened up to the screen. Large screens stay cool.
+// The scene is drawn at 1.25 million pixels at most (about 1490 by 840), then sharpened up to the screen. Large screens stay cool.
 let quality = 1, slow = 0;
 function resize() {
-  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2), out = Math.min(dpr, Math.sqrt(3.7e6 / (w * h))), ratio = Math.min(dpr, Math.sqrt(1.44e6 / (w * h))) * quality;
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, 2), out = Math.min(dpr, Math.sqrt(2.8e6 / (w * h))), ratio = Math.min(dpr, Math.sqrt(1.25e6 / (w * h))) * quality;
   camera.aspect = w / h; lens = w < h ? 72 : 58; renderer.setPixelRatio(out); renderer.setSize(w, h, false); post.size(Math.max(2, Math.round(w * ratio)), Math.max(2, Math.round(h * ratio)));
   G.fx?.resize(h * ratio, lens);
 }
@@ -135,7 +135,7 @@ function enterRealm(i) {
   portalOpen = portal.visible = false; bossIn = 0; spawnT = 5;
   player.p.set(0, realm.h(0, 0), 0); player.v.set(0, 0, 0); player.blink = 0; player.burn = 0;
   const w = realm.wards[0]; view.yaw = Math.atan2(-w.x, -w.z) + 0.25; view.pitch = -0.08; player.yaw = view.yaw + Math.PI;
-  $('realm-name').textContent = d.name; renderer.shadowMap.needsUpdate = true;
+  $('realm-name').textContent = d.name; renderer.shadowMap.needsUpdate = true; if (!realm.warm) { realm.warm = true; renderer.setRenderTarget(post.main); G.foes.prepare(i, g => renderer.compile(g, camera, scene)); renderer.compile(scene, camera); renderer.setRenderTarget(null); }   // build shaders now, not in the middle of a fight
 }
 function bossDown(f) {
   const first = !G.cleared.has(realmIndex); G.cleared.add(realmIndex); store.set({ cleared: [...G.cleared] });
@@ -368,9 +368,14 @@ function frame(now) {
   if (frames % 2 === 0 || sun.userData.realm !== realmIndex) { sun.userData.realm = realmIndex; _r.crossVectors(UP, _v).normalize(); _f.crossVectors(_v, _r); const texel = 76 / 2048, a = player.p.dot(_r), b = player.p.dot(_f); sun.target.position.copy(player.p).addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_f, Math.round(b / texel) * texel - b); sun.position.copy(sun.target.position).addScaledVector(_v, 80); renderer.shadowMap.needsUpdate = true; }
   $('fade').style.opacity = state !== 'playing' ? 0 : travel > 0.6 ? (1.2 - travel) / 0.6 : Math.max(0, travel / 0.6);
   const fight = state !== 'playing' ? 0 : G.foes.boss ? 1 : Math.min(0.85, G.foes.list.length * 0.24); music(real, G.realm.def.song, fight); muffle(state === 'paused' ? 0.75 : burst.t > 0 ? 0.35 : tempo.now < 0.7 ? 0.65 : 0); hud(dt); look(real);
-  // Lower the resolution on slow machines rather than drop frames.
-  if (document.visibilityState === 'visible' && state === 'playing') { slow = damp(slow, real, 0.9, real); if (runTime > 3 && slow > 1 / 50 && quality > 0.5) { quality *= 0.88; slow = 1 / 60; runTime = 0; resize(); } }
+  // Lower the resolution when the machine cannot keep up. Try to go back up later; if that fails, wait longer before the next try.
+  if (document.visibilityState === 'visible' && state === 'playing') {
+    slow = damp(slow, Math.min(real, 1 / 24), 0.7, real); calmFor = slow < 1 / 56 ? calmFor + real : 0; sinceChange += real;
+    if (runTime > 3 && sinceChange > 2 && slow > 1 / 49 && quality > 0.5) { if (sinceChange < 6) patience *= 2; quality = Math.max(0.5, quality * 0.88); slow = 1 / 60; sinceChange = 0; resize(); }
+    else if (quality < 1 && calmFor > patience) { quality = Math.min(1, quality / 0.88); calmFor = sinceChange = 0; resize(); }
+  }
 }
+let calmFor = 0, sinceChange = 0, patience = 8;
 let flash = 0;
 function look(real) {                                         // everything the final image pass needs
   const u = post.u, on = state === 'playing'; flash = damp(flash, 0, 5, real); u.time.value = K.time.value % 100; u.slow.value = damp(u.slow.value, on && (tempo.witch > 0 || (tempo.left > 0 && tempo.to < 0.5)) ? 1 : 0, 9, real); u.bars.value = view.film && state !== 'title' ? view.film : 0; u.flash.value = calm ? flash * 0.2 : flash;

@@ -9,7 +9,7 @@ export class Post {
   constructor(renderer) {
     this.renderer = renderer; this.scene = new THREE.Scene(); this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 }); this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.levels = Array.from({ length: 6 }, target); this.ups = Array.from({ length: 5 }, target); this.rays = [target(), target()];
     this.down = pass({ t: null, px: new THREE.Vector2(), first: 0 }, `uniform sampler2D t; uniform vec2 px; uniform float first; varying vec2 v;
       vec3 s(float x,float y){ vec3 c=texture2D(t,v+px*vec2(x,y)).rgb; return first>.5?min(c,vec3(14.)):c; }
