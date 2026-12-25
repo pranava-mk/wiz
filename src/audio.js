@@ -54,6 +54,23 @@ const RECIPES = {
   chain: [1.1, s => { for (let i = 0; i < 17; i++) { const t = Math.random() * 0.75, f = rnd(320, 1300); s.osc('square', f, s.filter('bandpass', f * 1.5, 11, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.002, rnd(0.3, 1)], [t + rnd(0.03, 0.12), 0.0001]]))); } }],
   tread: [0.32, s => { s.osc('sine', [[0, 92], [0.1, 38]], s.gain([[0, 0.8], [0.14, 0.001]])); s.air('white', s.filter('lowpass', [[0, 900], [0.25, 160]], 0.8, s.gain([[0, 0.5], [0.04, 0.24], [0.28, 0.001]]))); }],
   breath: [2.6, s => { s.air('pink', s.filter('bandpass', [[0, 240], [1.1, 620], [2.5, 210]], 1.6, s.gain([[0, 0.001], [1, 1], [2.55, 0.001]]))); }],
+  // Will: a pressure that is felt more than heard. Beating low tones, and a torn voice under them.
+  will: [4.2, s => { const g = s.gain([[0, 0.001], [0.22, 1], [0.5, 0.8], [1.8, 0.4], [4.1, 0.001]]), d = s.drive(3.2, s.filter('lowpass', [[0, 300], [0.25, 1300], [1.2, 480], [4.1, 160]], 1.4, g)); for (const [f, v] of [[61.7, 1], [65.4, 0.9], [92.5, 0.6], [130.8, 0.6], [138.6, 0.5], [185, 0.34], [277, 0.2]]) { const n = s.osc('sawtooth', [[0, f * 0.8], [0.24, f], [4.1, f * 0.94]], s.gain(v * 0.3, d)); s.wobble(n.detune, rnd(5, 9), 16); } s.air('brown', s.filter('lowpass', 300, 1, s.gain([[0, 0.01], [0.24, 1.3], [2.6, 0.001]], g))); s.osc('sine', [[0, 190], [0.3, 52], [3, 40]], s.gain([[0, 0.001], [0.2, 0.9], [2.4, 0.001]])); }],
+  crackle: [1.6, s => { const d = s.drive(4); for (let i = 0; i < 40; i++) { const t = Math.random() ** 1.5 * 1.3, l = rnd(0.006, 0.05); s.air('white', s.filter('bandpass', rnd(200, 1500), 2.4, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.001, rnd(0.4, 1.3) * (1.1 - t * 0.7)], [t + l, 0.0001]], d))); } s.air('brown', s.filter('bandpass', [[0, 240], [1.5, 110]], 1.2, s.gain([[0, 1.4], [1.5, 0.001]], d))); }],
+  // Metal that closes on itself: it goes down in pitch, and then stops.
+  harden: [1.5, s => { const d = s.drive(3); for (const [f, v] of [[147, 0.7], [221, 0.55], [330, 0.4], [497, 0.25], [746, 0.13]]) { s.osc('triangle', [[0, f * 1.5], [0.24, f], [1.4, f * 0.97]], s.gain([[0, 0.001], [0.2, v], [0.26, v * 0.9], [1.4, 0.0004]], d)); s.osc('sine', f * 1.014, s.gain([[0, 0.001], [0.24, v * 0.7], [1.2, 0.0004]], d)); } s.air('white', s.filter('bandpass', [[0, 1900], [0.24, 320]], 2, s.gain([[0, 0.02], [0.2, 0.9], [0.3, 0.001]], d))); s.osc('sine', [[0, 120], [0.25, 60]], s.gain([[0, 0.001], [0.23, 1], [0.7, 0.001]], d)); }],
+  plate: [0.9, s => { const d = s.drive(3); for (const [f, v, t] of [[196, 0.8, 0.55], [287, 0.6, 0.42], [441, 0.5, 0.3], [683, 0.3, 0.2], [1130, 0.16, 0.12]]) s.osc('square', f * rnd(0.985, 1.015), s.filter('bandpass', f, 7, s.gain([[0, v * 2], [t, 0.0004]], d))); s.air('white', s.filter('bandpass', [[0, 2100], [0.12, 500]], 1, s.gain([[0, 1.2], [0.09, 0.001]], d))); s.osc('sine', [[0, 170], [0.1, 70]], s.gain([[0, 0.9], [0.2, 0.001]], d)); }],
+  rubble: [0.9, s => { const d = s.drive(2.4); s.osc('sine', [[0, 180], [0.09, 60]], s.gain([[0, 1], [0.2, 0.001]], d)); s.air('white', s.filter('lowpass', [[0, 2400], [0.1, 500]], 1, s.gain([[0, 1], [0.12, 0.001]], d))); for (let i = 0; i < 16; i++) { const t = 0.04 + Math.random() ** 1.6 * 0.7; s.air('white', s.filter('bandpass', rnd(220, 900), 5, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.003, rnd(0.4, 1.3) * (1 - t)], [t + 0.04, 0.0001]], d))); } }],
+  // Feet. Soil gives way, ash is a dry crust, stone is hard with a scrape, sand slides.
+  soil: [0.4, s => { s.osc('sine', [[0, 128], [0.09, 52]], s.gain([[0, 0.7], [0.12, 0.001]])); s.air('white', s.filter('lowpass', [[0, 760], [0.3, 170]], 1.2, s.gain([[0, 0.3], [0.03, 0.7], [0.34, 0.001]]))); for (let i = 0; i < 6; i++) { const t = 0.02 + Math.random() * 0.2; s.air('white', s.filter('bandpass', rnd(420, 1200), 4, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.003, rnd(0.2, 0.5)], [t + 0.03, 0.0001]]))); } }],
+  ash: [0.42, s => { s.osc('sine', [[0, 112], [0.1, 48]], s.gain([[0, 0.6], [0.13, 0.001]])); for (let i = 0; i < 18; i++) { const t = Math.random() ** 1.3 * 0.3; s.air('white', s.filter('bandpass', rnd(500, 1700), 3, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.002, rnd(0.2, 0.8)], [t + 0.018, 0.0001]]))); } }],
+  stone: [0.4, s => { s.osc('triangle', [[0, 260], [0.04, 128]], s.gain([[0, 0.9], [0.09, 0.001]])); s.air('white', s.filter('bandpass', 720, 1.6, s.gain([[0, 1], [0.035, 0.12], [0.2, 0.05], [0.36, 0.001]]))); s.osc('sine', [[0, 130], [0.08, 70]], s.gain([[0, 0.8], [0.12, 0.001]])); }],
+  sand: [0.5, s => { s.osc('sine', [[0, 104], [0.1, 50]], s.gain([[0, 0.45], [0.14, 0.001]])); s.air('white', s.filter('bandpass', [[0, 1300], [0.45, 420]], 0.8, s.gain([[0, 0.05], [0.07, 0.6], [0.46, 0.001]]))); }],
+  cloth: [0.5, s => { const g = s.gain([[0, 0.001], [0.08, 0.9], [0.2, 0.3], [0.28, 0.6], [0.48, 0.001]]); s.air('pink', s.filter('bandpass', [[0, 260], [0.12, 780], [0.48, 240]], 1.1, g)); s.air('brown', s.filter('lowpass', 240, 0.8, s.gain(0.6, g))); }],
+  // The world. Old ship timber under load, and the call of a beast that is larger than the ship.
+  creak: [3.4, s => { const d = s.drive(2.2, s.filter('lowpass', 1300, 0.8)); let t = 0.05; while (t < 3) { const f = rnd(150, 260) * (1 + Math.sin(t * 2.1) * 0.35); for (const k of [1, 2.3, 3.7]) s.air('white', s.filter('bandpass', f * k, 26, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.003, rnd(1.5, 4) / k * Math.sin(Math.PI * t / 3.1)], [t + 0.035, 0.0001]], d))); t += rnd(0.012, 0.05) + (Math.random() < 0.04 ? 0.24 : 0); } }],
+  whale: [6.5, s => { const g = s.gain([[0, 0.001], [1.1, 0.8], [3.2, 0.6], [4.4, 0.8], [6.4, 0.001]]), f1 = s.filter('bandpass', [[0, 220], [2, 430], [4.4, 300], [6.4, 170]], 2.4, s.gain(1.5, g)); for (const [k, v] of [[1, 1], [2.01, 0.5], [2.98, 0.26]]) { const n = s.osc('sawtooth', [[0, 98 * k], [1.2, 174 * k], [2.6, 146 * k], [3.6, 220 * k], [6.4, 82 * k]], s.gain(v * 0.5, f1)); s.wobble(n.detune, rnd(3.4, 5), 34); s.wobble(n.detune, 0.7, 50); } s.osc('sine', [[0, 98], [1.2, 174], [2.6, 146], [3.6, 220], [6.4, 82]], s.gain(0.5, g)); s.air('pink', s.filter('bandpass', 340, 2, s.gain(0.25, g))); }],
+  horn: [3, s => { const lp = s.filter('lowpass', [[0, 260], [0.18, 1250], [0.8, 700], [2.9, 160]], 1.5, s.gain([[0, 0.001], [0.07, 0.9], [1.4, 0.6], [2.95, 0.001]])), d = s.drive(3.6, lp); for (const [f, v] of [[110, 1], [110.7, 0.9], [164.8, 0.6], [220.6, 0.4], [55, 0.6]]) s.osc('sawtooth', [[0, f * 0.96], [0.09, f], [2.9, f * 0.99]], s.gain(v * 0.3, d)); }],
 };
 async function prepare() {
   const names = Object.keys(RECIPES); let next = 0;
@@ -81,7 +98,7 @@ const keep = (node, stop) => { later.add(node); node.onended = () => { later.del
 
 // Play a sample. rate changes pitch and length together; cut is a lowpass; fade ends it early.
 export function sound(name, volume = 0.5, { rate = 1, delay = 0, at = 0, pan = 0, cut = 0, fade = 0, attack = 0, bus = sfx, from = 0 } = {}) {
-  if (!ready() || !S[name] || later.size > 72) return; const t = at || ctx.currentTime + delay, n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = S[name]; n.playbackRate.value = rate; let last = n; if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; last = last.connect(f); } last.connect(g); if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(bus ?? sfx); } else g.connect(bus ?? sfx);
+  if (!ready() || !S[name] || later.size > 84) return; const t = at || ctx.currentTime + delay, n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = S[name]; n.playbackRate.value = rate; let last = n; if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; last = last.connect(f); } last.connect(g); if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(bus ?? sfx); } else g.connect(bus ?? sfx);
   if (attack) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(volume, t + attack); } else g.gain.setValueAtTime(volume, t); if (fade) g.gain.setTargetAtTime(0.0001, t + fade, fade * 0.25); n.start(t, from); keep(n, fade ? t + fade * 2.2 : 0);
 }
 export function tone(freq, seconds = 0.1, { type = 'sine', to = freq, volume = 0.12, attack = 0.005, delay = 0, bus = sfx, at = 0, cutoff = 0, detune = 0 } = {}) {
@@ -103,15 +120,27 @@ export const slowIn = () => { sound('suck', 0.5, { rate: 2.6 }); sound('boom', 0
 export const whisper = (volume = 0.3) => sound('whisper', volume, { rate: vary(0.8, 0.15), pan: rnd(-0.8, 0.8) });
 export const chant = (volume = 0.4, semis = 0) => { for (const k of [0, 3, 7]) sound('chant', volume * 0.6, { rate: 2 ** ((semis + k) / 12) * 0.75 }); };
 export const omen = (volume = 0.5) => { sound('braam', volume, { rate: vary(1, 0.02) }); sound('monks', volume * 0.8, { rate: 1 }); };
-export const swing = (who, weight, delay = 0) => { sound(weight > 1 ? 'heave' : 'whoosh', weight > 1 ? 0.75 : 0.62, { rate: vary(weight > 1 ? 0.95 : who ? 1.12 : 0.88, 0.08), delay }); if (who) sound('breath', 0.2, { rate: vary(2.2), delay }); else sound('scrape', 0.07 + weight * 0.02, { rate: vary(0.75, 0.1), delay }); if (weight === 2) sound('chant', 0.28, { rate: who ? 0.63 : 0.5, delay: delay + 0.05 }); };
-export const hew = weight => { sound('flesh', 0.62, { rate: vary(0.95, 0.12) }); sound('steel', 0.13 + weight * 0.06, { rate: vary(0.72, 0.14), fade: 0.4 }); if (weight || Math.random() < 0.4) sound('bone', 0.4, { rate: vary(0.85, 0.15) }); if (weight > 1) sound('drum', 0.8, { rate: vary(0.8) }); };
+export const swing = (who, weight, delay = 0) => { sound('cloth', 0.16 + weight * 0.05, { rate: vary(0.95, 0.12), delay: delay * 0.4 }); sound(weight > 1 ? 'heave' : 'whoosh', weight > 1 ? 0.75 : 0.62, { rate: vary(weight > 1 ? 0.95 : who ? 1.12 : 0.88, 0.08), delay }); if (who) sound('breath', 0.2, { rate: vary(2.2), delay }); else sound('scrape', 0.07 + weight * 0.02, { rate: vary(0.75, 0.1), delay }); if (weight === 2) sound('chant', 0.28, { rate: who ? 0.63 : 0.5, delay: delay + 0.05 }); };
+// A blow that lands. Each body answers in its own way, and Black Iron adds a deep note.
+export const hew = (weight, hide = 'flesh', iron = false) => {
+  if (hide === 'flesh') { sound('flesh', 0.62, { rate: vary(0.95, 0.12) }); sound('steel', 0.1 + weight * 0.05, { rate: vary(0.72, 0.14), fade: 0.4 }); if (weight || Math.random() < 0.4) sound('bone', 0.36, { rate: vary(0.85, 0.15) }); }
+  else if (hide === 'bone') { sound('bone', 0.62, { rate: vary(0.92, 0.14) }); sound('flesh', 0.26, { rate: vary(1.15, 0.12) }); if (weight) sound('bone', 0.4, { rate: vary(0.62, 0.1), delay: 0.04 }); }
+  else if (hide === 'armor') { sound('plate', 0.55, { rate: vary(0.92, 0.12) }); sound('steel', 0.2, { rate: vary(0.85, 0.12), fade: 0.6 }); sound('flesh', 0.24, { rate: 0.8 }); }
+  else { sound('rubble', 0.66, { rate: vary(0.92, 0.12) }); sound('plate', 0.16, { rate: vary(0.7, 0.1) }); }
+  if (weight > 1) { sound('drum', 0.8, { rate: vary(0.8) }); sound('boom', 0.34, { rate: vary(1.5) }); } if (iron) { sound('anvil', 0.24 + weight * 0.08, { rate: vary(1.05, 0.06), fade: 0.7 }); sound('crackle', 0.22 + weight * 0.1, { rate: vary(1.2, 0.1) }); }
+};
+export const harden = () => { sound('harden', 0.62); sound('crackle', 0.28, { rate: 1.2, delay: 0.15 }); sound('drum', 0.5, { rate: 0.7, delay: 0.2 }); };
+export const crackle = (volume = 0.4) => sound('crackle', volume, { rate: vary(0.85, 0.15), pan: rnd(-0.4, 0.4) });
+// The King's Weight: the air is drawn in, then it presses down.
+export const weight = () => { sound('suck', 0.5, { rate: 4.6 }); sound('will', 1, { delay: 0.3 }); sound('will', 0.5, { rate: 0.5, delay: 0.32 }); sound('boom', 0.9, { rate: 0.8, delay: 0.34 }); sound('quake', 0.6, { rate: 0.75, delay: 0.4 }); sound('monks', 0.5, { rate: 0.75, delay: 0.45, fade: 3 }); for (const d of [0.36, 0.7, 1.2]) sound('crackle', 0.5, { rate: vary(0.75), delay: d, pan: rnd(-0.6, 0.6) }); };
 export const slam = () => { sound('boom', 0.95, { rate: vary(1.05) }); sound('quake', 0.6, { rate: vary(1.2) }); sound('split', 0.4, { rate: vary(0.62) }); };
 export const ding = () => sound('bone', 0.2, { rate: vary(1.1, 0.2) });
 export const tick = () => sound('tread', 0.28, { rate: vary(1.3) });
 export const select = i => { sound('drum', 0.26, { rate: 1.1 + i * 0.07 }); sound('breath', 0.24, { rate: 1.9 }); };
 export const full = () => { chant(0.3); sound('suck', 0.3, { rate: 1.5 }); };
 export const relic = () => { sound('choir', 0.5, { rate: 1.5, fade: 3 }); sound('choir', 0.4, { rate: 1.782, fade: 3 }); sound('toll', 0.4, { rate: 0.75 }); };
-export const footstep = realm => { sound('tread', [0.1, 0.13, 0.12, 0.11][realm], { rate: vary([0.95, 0.85, 1.25, 1.05][realm], 0.12), pan: rnd(-0.15, 0.15) }); if (realm === 1 || Math.random() < 0.16) sound('chain', 0.028, { rate: vary(0.9), fade: 0.3 }); };
+export const footstep = realm => { sound(['soil', 'ash', 'stone', 'sand'][realm], [0.26, 0.24, 0.2, 0.26][realm], { rate: vary([0.95, 0.9, 1, 0.95][realm], 0.13), pan: rnd(-0.15, 0.15) }); sound('cloth', 0.05, { rate: vary(1, 0.2), delay: 0.05 }); if (Math.random() < 0.4) sound('plate', 0.022, { rate: vary(1.5, 0.2), fade: 0.2, delay: 0.03 }); if (realm === 1 || Math.random() < 0.14) sound('chain', 0.024, { rate: vary(0.9), fade: 0.3 }); };
+export const gear = (volume = 0.2) => { sound('cloth', volume, { rate: vary(0.85, 0.12) }); sound('plate', volume * 0.28, { rate: vary(1.15, 0.12), delay: 0.12 }); };
 export const roar = (deep = 1, volume = 0.6) => { sound('growl', volume, { rate: 0.5 * deep }); sound('shriek', volume * 0.5, { rate: 0.42 * deep, delay: 0.05 }); };
 export const CAST = [
   () => { sound('fire', 0.55, { rate: vary(0.85) }); sound('wail', 0.13, { rate: 0.6, fade: 0.9 }); },
@@ -150,7 +179,8 @@ export function ambience(realm) {
 }
 function calls(dt) {
   if (!bed || (chirp -= dt) > 0) return; const r = bed.realm, far = { pan: rnd(-0.9, 0.9) }; chirp = rnd(2.5, 7.5); const k = Math.random();
-  if (k < 0.16) return whisper(0.13); if (k < 0.27) return sound('toll', 0.13, { ...far, rate: vary(0.62), cut: 700 }); if (k < 0.38) return sound('bow', 0.16, { ...far, rate: vary(0.8, 0.2) });
+  if (k < 0.1) return whisper(0.13); const deep = r === 1 ? 0.14 : 0.2; if (k < deep) return sound('whale', r === 0 ? 0.13 : 0.2, { ...far, rate: vary(0.8, 0.16), cut: 800 }); if (k < 0.27) return sound('toll', 0.13, { ...far, rate: vary(0.62), cut: 700 }); if (k < 0.38) return sound('bow', 0.16, { ...far, rate: vary(0.8, 0.2) });
+  const old = Math.random(); if (old < [0.22, 0.3, 0.12, 0.4][r]) return sound('creak', 0.14, { ...far, rate: vary(0.8, 0.2), cut: 1100 });
   if (r === 0) k < 0.62 ? sound('wail', 0.13, { ...far, rate: vary(0.72, 0.12), cut: 1200 }) : k < 0.85 ? sound('scrape', 0.05, { ...far, rate: vary(0.36, 0.2) }) : sound('breath', 0.3, { ...far, rate: 0.6 });
   else if (r === 1) k < 0.62 ? sound('anvil', 0.12, { ...far, rate: vary(0.7), cut: 800 }) : k < 0.85 ? sound('quake', 0.32, { ...far, rate: 0.6 }) : sound('chain', 0.08, { ...far, rate: vary(0.7) });
   else if (r === 2) k < 0.6 ? sound('chant', 0.08, { ...far, rate: vary(0.7, 0.2), cut: 900 }) : k < 0.85 ? sound('zap', 0.07, { ...far, rate: vary(0.7) }) : sound('growl', 0.1, { ...far, rate: 0.4, cut: 500 });
@@ -159,8 +189,9 @@ function calls(dt) {
 
 // ---- music: written ahead of time in sixteenth notes. Quiet: strings, monks, a far bell. In a fight: war drums, short bows, a chanting choir, brass.
 let nextTime = 0, step = 0, heat = 0, tune = null; const hz = (root, semis) => root * 2 ** (semis / 12);
-export function music(dt, song, fight) {
-  calls(dt); if (!ready() || !baked) return; heat += (fight - heat) * Math.min(1, dt * (fight > heat ? 1.6 : 0.35)); if (tune !== song) { tune = song; step = 0; nextTime = ctx.currentTime + 0.3; } const sixteenth = 15 / song.bpm; if (nextTime < ctx.currentTime - 0.3) nextTime = ctx.currentTime + 0.05; while (nextTime < ctx.currentTime + 0.22) { note(song, step++, nextTime, sixteenth); nextTime += sixteenth; }
+let level = 0;                                             // 0 no god, 1 a god, 2 a god in rage
+export function music(dt, song, fight, god = 0) {
+  calls(dt); level = god; if (!ready() || !baked) return; heat += (fight - heat) * Math.min(1, dt * (fight > heat ? 1.6 : 0.35)); if (tune !== song) { tune = song; step = 0; nextTime = ctx.currentTime + 0.3; } const sixteenth = 15 / song.bpm; if (nextTime < ctx.currentTime - 0.3) nextTime = ctx.currentTime + 0.05; while (nextTime < ctx.currentTime + 0.22) { note(song, step++, nextTime, sixteenth); nextTime += sixteenth; }
 }
 const DRUMS = ['x..x..x...x.x...', 'x.....x.x.....xx', 'x...x.x...x.x.x.', 'x..x..x..x..x.xx'], BOWS = [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 13, 0, 1, 0, -2, 0];
 function note(song, n, at, len) {
@@ -175,6 +206,11 @@ function note(song, n, at, len) {
     const d = DRUMS[(song.bpm + bar) % 4 | 0]; if (d[k] === 'x') go('drum', (k ? 0.42 : 0.66) * v, vary(k % 8 ? 0.95 : 0.78, 0.03), 1, { pan: k % 8 ? rnd(-0.4, 0.4) : 0 }); if (k === 8 && v > 0.5) go('anvil', 0.12 * v, 0.62, 1);
     if (k % 2 === 0 || v > 0.7) go('bowed', (k % 4 ? 0.13 : 0.22) * v, root * 2 ** (BOWS[k] / 12), 55, { pan: k % 4 ? 0.25 : -0.25, fade: len * 1.8 });
     if (v > 0.55 && (k === 0 || k === 6 || (k === 12 && odd))) ch.slice(1).forEach((s, i) => go('chant', 0.17 * v, hz(song.root, s + (k === 6 ? 1 : 0)), 110, { pan: (i - 1) * 0.4 }));
+  }
+  // A god adds horns and a low answer to the drums. In its rage a second drum line, the beat of the will and a high choir come in.
+  if (level > 0 && v > 0.3) {
+    const line = song.chords[(bar + 1) % song.chords.length][0]; if (k === 0 && !odd) go('horn', 0.3, hz(song.root, ch[0]) * (root > 80 ? 1 : 2), 110, { pan: -0.2, fade: len * 11 }); if (k === 10 && odd) go('horn', 0.22, hz(song.root, line) * (song.root > 80 ? 1 : 2), 110, { pan: 0.25, fade: len * 6 }); if (k === 4 || k === 12) go('drum', 0.3, 1.25, 1, { pan: 0.3, cut: 1400 }); if (k === 0 && bar % 4 === 2) go('monks', 0.34, root, 73.4, { pan: 0.2 });
+    if (level > 1) { if (k % 4 === 2) go('drum', 0.34, vary(1.5, 0.03), 1, { pan: -0.35 }); if (k === 14 || k === 15) go('drum', 0.4, k === 14 ? 1.05 : 0.9, 1); if (k === 0) go('will', 0.2, hz(song.root, ch[0]) * (root > 80 ? 0.5 : 1), 61.7, { fade: len * 14 }); if (k === 8) go('rubble', 0.2, 0.7, 1); if (k === 0 && odd) go('choir', 0.24, hz(song.root, ch[ch.length - 1]) * 2, 110, { pan: 0.3, fade: len * 15 }); if (k === 6 && !odd) go('horn', 0.24, hz(song.root, ch[1] ?? 3) * (song.root > 80 ? 1 : 2), 110, { pan: 0.35, fade: len * 6 }); }
   }
 }
 void TAU;

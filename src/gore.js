@@ -20,8 +20,9 @@ export class Gore {
   stain(x, z, r, life = 30) { const { G } = this, s = this.stains[this.next]; this.next = (this.next + 1) % this.stains.length; const h = G.realm.h, e = 0.6; if (h(x, z) < G.realm.liquidY) return; Object.assign(s, { t: life, life, r }); s.m.position.set(x, h(x, z) + 0.04, z); _n.set(h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)).normalize(); s.m.quaternion.setFromUnitVectors(_u, _n).multiply(_q.setFromAxisAngle(_u, rand(TAU))); s.m.material.color.copy(BLOOD); s.m.visible = true; }
   // A wound: a jet along dir, a mist, and a stain where it lands.
   spray(p, dir, k = 1) {
-    const { fx } = this.G, n = Math.round(9 * k); for (let i = 0; i < n; i++) { const v = rand(3, 11) * Math.sqrt(k); fx.dust.add(p.x, p.y, p.z, dir.x * v + rand(-2.4, 2.4), dir.y * v + rand(0.5, 5), dir.z * v + rand(-2.4, 2.4), i % 3 ? BLOOD : FRESH, rand(0.12, 0.34), rand(0.5, 0.95), { gravity: 15, drag: 0.5, alpha: 0.95 }); }
-    fx.dust.add(p.x, p.y, p.z, dir.x * 2, 0.6, dir.z * 2, BLOOD, 0.9 * Math.sqrt(k), 0.4, { grow: 1.2, alpha: 0.4 }); if (Math.random() < 0.5 * k) this.stain(p.x + dir.x * rand(0.6, 2.6), p.z + dir.z * rand(0.6, 2.6), rand(0.4, 1) * Math.sqrt(k));
+    const { fx } = this.G, n = Math.round(9 * k); for (let i = 0; i < n; i++) { const v = rand(3, 11) * Math.sqrt(k); fx.dust.add(p.x, p.y, p.z, dir.x * v + rand(-2.4, 2.4), dir.y * v + rand(0.5, 5), dir.z * v + rand(-2.4, 2.4), i % 3 ? BLOOD : FRESH, rand(0.07, 0.2), rand(0.5, 0.95), { gravity: 15, drag: 0.5, alpha: 0.95 }); }
+    if (this.G.slash) for (let i = 0; i < 8 * k; i++) { const v = rand(4, 13) * Math.sqrt(k), s = 0.16 + (i % 3) * 0.1; this.G.slash.drops.add(p.x, p.y, p.z, dir.x * v + rand(-9, 9) * s, dir.y * v + rand(0.5, 4), dir.z * v + rand(-9, 9) * s, i % 3 ? BLOOD : FRESH, rand(0.018, 0.05), rand(0.5, 1), 0.045, 17); }
+    fx.dust.add(p.x, p.y, p.z, dir.x * 2, 0.6, dir.z * 2, BLOOD, 0.7 * Math.sqrt(k), 0.35, { grow: 1.2, alpha: 0.32 }); if (Math.random() < 0.5 * k) this.stain(p.x + dir.x * rand(0.6, 2.6), p.z + dir.z * rand(0.6, 2.6), rand(0.4, 1) * Math.sqrt(k));
   }
   // A death: the limbs come off and fly.
   tear(f) {
