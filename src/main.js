@@ -162,7 +162,7 @@ function bossDown(f) {
   const first = !G.cleared.has(realmIndex); G.cleared.add(realmIndex); store.set({ cleared: [...G.cleared] });
   for (const o of [...G.foes.list]) G.foes.kill(o);
   for (const s of G.foes.shots) { s.t = 0; s.m.visible = false; }
-  G.foes.waves = []; G.foes.boss = null; G.mind.clear(); G.arena.leave(true); fell('God felled'); bursts.clear(); G.shake(1.2); G.slow(0.16, 2.1); play('fall', 2.3, f.p); toll(49, 0.6); say(LANDS[realmIndex].fall, true, 6); for (let i = 0; i < 4; i++) dropHeart(_v.set(f.p.x + rand(-4, 4), 0, f.p.z + rand(-4, 4)));
+  G.foes.waves = []; G.foes.boss = null; G.mind.clear(); G.arena.leave(true); fell('God felled'); bursts.clear(); G.shake(1.2); G.slow(0.16, 2.1); play('fall', 5, f.p); toll(49, 0.6); say(LANDS[realmIndex].fall, true, 6); for (let i = 0; i < 4; i++) dropHeart(_v.set(f.p.x + rand(-4, 4), 0, f.p.z + rand(-4, 4)));
   if (G.cleared.size === 4) { winIn = 8; return; }
   portalOpen = true; travelTo = [0, 1, 2, 3].map(k => (realmIndex + 1 + k) % 4).find(k => !G.cleared.has(k)); const to = REALMS[travelTo];
   { const { x, z } = G.arena.A; portal.position.set(x, G.realm.h(x, z) + 3, z); G.exit = portal.position; } portal.visible = true; portal.scale.setScalar(0.01); portalMaterial.uniforms.uA.value.set(to.accent); portalMaterial.uniforms.uB.value.set(to.sky.uMid); portalRing.material.color.set(to.accent).multiplyScalar(2.2);
@@ -402,8 +402,8 @@ function placeCamera(dt) {
   } else if (cine.kind && state === 'playing') {
     const k = cine.t / cine.life, c = cine.at;
     if (cine.kind === 'arrive') { const a = view.yaw + 2.4 * (1 - ease(k)), r = 34 * (1 - ease(k)) + 7, y = 21 * (1 - ease(k)) ** 1.3 + 2.4; _v.set(p.x + Math.sin(a) * r, 0, p.z + Math.cos(a) * r); _v.y = Math.max(p.y + y, floorAt(_v.x, _v.z) + 2); _w.set(p.x, p.y + 2 + (1 - k) * 2, p.z); blend = 1 - ease(clamp((k - 0.72) / 0.28, 0, 1)); fov = 50; }
-    if (cine.kind === 'boss') { const a = Math.atan2(p.x - c.x, p.z - c.z) + 0.7 - k * 0.5, r = 15 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 1.5 + k * 2.5, floorAt(_v.x, _v.z) + 0.8); _w.set(c.x, c.y + 5.6, c.z); blend = Math.min(ease(Math.min(1, k * 6)), 1 - ease(clamp((k - 0.86) / 0.14, 0, 1))); fov = 50; }
-    if (cine.kind === 'fall') { const a = Math.atan2(cine.from.x - c.x, cine.from.z - c.z) + k * 0.8, r = 17 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 3.5, floorAt(_v.x, _v.z) + 1); _w.set(c.x, c.y + 4.5, c.z); blend = Math.min(ease(Math.min(1, k * 7)), 1 - ease(clamp((k - 0.84) / 0.16, 0, 1))); fov = 46; }
+    if (cine.kind === 'boss') { const a = Math.atan2(p.x - c.x, p.z - c.z) + 0.7 - k * 0.5, r = 15 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 1.5 + k * 2.5, floorAt(_v.x, _v.z) + 0.8); _w.set(c.x, c.y + 4.7, c.z); blend = Math.min(ease(Math.min(1, k * 6)), 1 - ease(clamp((k - 0.86) / 0.14, 0, 1))); fov = 50; }
+    if (cine.kind === 'fall') { const a = Math.atan2(cine.from.x - c.x, cine.from.z - c.z) + k * 0.8, r = 17 - k * 3; _v.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); _v.y = Math.max(c.y + 3.5, floorAt(_v.x, _v.z) + 1); _w.set(c.x, c.y + 4 - k * 1.8, c.z); blend = Math.min(ease(Math.min(1, k * 7)), 1 - ease(clamp((k - 0.84) / 0.16, 0, 1))); fov = 46; }
     cine.t += dt; if (cine.t >= cine.life) cine.kind = '';
   }
   if (blend > 0) { _q.copy(camera.quaternion); const at = camera.position.clone(); camera.position.copy(_v); camera.lookAt(_w); _q.slerp(camera.quaternion, blend); camera.position.lerpVectors(at, _v, blend); camera.quaternion.copy(_q); fov = K.lerp(lens, fov, blend); }
@@ -428,7 +428,7 @@ function frame(now) {
   if (burst.t > 0 && state === 'playing') { burst.t -= real; const e = ELEMENTS[burst.kind]; player.p.y += real * 0.35; for (let i = 0; i < 3; i++) { const a = rand(TAU), r = rand(2.6, 4.5); G.fx.glow.add(player.p.x + Math.cos(a) * r, player.p.y + rand(-0.2, 2.6), player.p.z + Math.sin(a) * r, -Math.cos(a) * r * 9, rand(5, 14), -Math.sin(a) * r * 9, e.tint, rand(0.15, 0.4), 0.09); } if (burst.t <= 0) { burst.t = 0; flash = 0.85; G.shake(0.9); view.kick = 1.4; bursts.release(burst.kind); player.inv = Math.max(player.inv, 1.2); } }
   if (state === 'playing') { bank += dt; for (let n = 0; bank >= STEP && n < 10 && state === 'playing'; n++) { step(STEP); endStep(); bank -= STEP; } if (bank > STEP) bank = 0; } else { bank = 0; endStep(); }
   placeCamera(state === 'paused' || state === 'map' ? 0 : real); camera.updateMatrixWorld();
-  if (portal.visible) { portal.scale.setScalar(damp(portal.scale.x, 1, 3, dt)); portal.lookAt(camera.position.x, portal.position.y, camera.position.z); }
+  if (portal.visible && cine.kind !== 'fall') { portal.scale.setScalar(damp(portal.scale.x, 1, 3, dt)); portal.lookAt(camera.position.x, portal.position.y, camera.position.z); }
   for (const h of hearts) if (h.t > 0) { h.m.rotation.y += dt * 2.5; }
   G.realm.tick(dt); G.realm.cull(real, camera.position); G.foes.draw(dt); G.quests.draw(dt); G.slash.update(dt); G.arena.draw(dt); G.spells.draw(dt); G.rites.update(dt); G.gore.update(dt, real); K.world.uPlayer.value.copy(player.p);
   const turn = Math.atan2(Math.sin(player.yaw - (view.was ?? player.yaw)), Math.cos(player.yaw - (view.was ?? player.yaw))) / Math.max(dt, 0.004); view.was = player.yaw; wizard.turn = damp(wizard.turn, turn, 8, dt); wizard.visible = true;

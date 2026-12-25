@@ -14,10 +14,13 @@ export function limb(x, y, z, a, b, ra, rb) {               // a capsule whose r
   return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (ra + (rb - ra) * t);
 }
 
-export function surface(sdf, min, max, step) {
+// sparse: first look at blocks of 4 cells and leave out those that are far from the skin. Only for fields that are close to true distances.
+// ao: also store how closed in each point is, so that folds and sockets become dark.
+export function surface(sdf, min, max, step, { sparse = false, ao = 0 } = {}) {
   const n = [0, 1, 2].map(i => Math.ceil((max[i] - min[i]) / step) + 1), [nx, ny, nz] = n, sx = 1, sy = nx, sz = nx * ny;
   const f = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [];
-  for (let k = 0, i = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let l = 0; l < nx; l++, i++) f[i] = sdf(min[0] + l * step, min[1] + j * step, min[2] + k * step);
+  if (sparse) { const B = 4, far = step * B * 0.87 * 1.5 + step * 1.8; for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let l = 0; l < nx; l += B) { const d = sdf(min[0] + (l + 1.5) * step, min[1] + (j + 1.5) * step, min[2] + (k + 1.5) * step), skip = Math.abs(d) > far; for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = l; a < Math.min(nx, l + B); a++) f[a + b * sy + c * sz] = skip ? d : sdf(min[0] + a * step, min[1] + b * step, min[2] + c * step); } }
+  else for (let k = 0, i = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let l = 0; l < nx; l++, i++) f[i] = sdf(min[0] + l * step, min[1] + j * step, min[2] + k * step);
   const corner = [0, sx, sy, sx + sy, sz, sx + sz, sy + sz, sx + sy + sz], edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let l = 0; l < nx - 1; l++) {
     const i = l + j * sy + k * sz; let mask = 0; for (let c = 0; c < 8; c++) if (f[i + corner[c]] < 0) mask |= 1 << c;
@@ -43,6 +46,7 @@ export function surface(sdf, min, max, step) {
     nor[i] = a / l; nor[i + 1] = b / l; nor[i + 2] = c / l;
   }
   const g = new THREE.BufferGeometry();
+  if (ao) { const o = new Float32Array(pos.length / 3); for (let i = 0; i < o.length; i++) { const j = i * 3; let q = 0; for (const [r, w] of [[ao * 0.3, 0.45], [ao, 0.55]]) q += Math.min(1, Math.max(0, sdf(pos[j] + nor[j] * r, pos[j + 1] + nor[j + 1] * r, pos[j + 2] + nor[j + 2] * r) / r)) * w; o[i] = q; } g.setAttribute('ao', new THREE.BufferAttribute(o, 1)); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
   return g;
 }

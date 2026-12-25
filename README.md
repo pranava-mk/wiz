@@ -100,7 +100,11 @@ The game draws approximately 60 frames each second, also on faster screens. It d
 | --- | --- |
 | `src/main.js` | Loop, player, camera, rules, screens |
 | `src/realms.js` | Terrain, scenery, nails, sky and light of the four lands |
-| `src/foes.js` | Creatures, guardians and wounds |
+| `src/foes.js` | How creatures behave, wounds and death |
+| `src/gods.js`, `src/brood.js` | The bodies of the four gods, and of the small creatures |
+| `src/rig.js` | Skinned bodies: flesh, bones, poses, feet that find the ground, loose parts |
+| `src/moves.js` | Every move of the gods as a timeline |
+| `src/aura.js` | Weapon wakes, black lightning and chains |
 | `src/spells.js` | The ten powers, and loose objects |
 | `src/orbs.js` | Values, icons and shaders of the ten powers |
 | `src/bursts.js` | The ten bursts |
