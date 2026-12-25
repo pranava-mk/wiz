@@ -31,7 +31,7 @@ const LOOK = [   // surface shift, then colour. f: 1 at the rim. vP: point on th
   ['d=.1*vn3(p*3.);', 'float n=abs(vn3(vP*3.4)-.5); col=vec3(.02,.016,.02)+vec3(.16)*pow(f,3.)+vec3(2.4,.35,.06)*smoothstep(.035,.0,n); a=1.;'],
   ['', 'col=vec3(1.9,1.5,.7)*(1.25-f*.5)+vec3(1.)*pow(1.-f,5.); a=1.;'],
   ['', 'float n=vn3(floor(vP*5.)*1.7); col=mix(vec3(.2,.5,.75),vec3(.9,1.2,1.4),f*.7+n*.4); a=.85;'],
-  ['', 'float s=vP.y*1.2+sin(atan(vP.z,vP.x)+uT*2.)*.55; col=mix(vec3(.008,0.,.02),vec3(.9,.82,1.1),smoothstep(-.04,.04,s)); col+=vec3(.6,.18,1.4)*pow(f,2.2)*1.8; a=1.;'],
+  ['', 'float w=fbm3(vP*2.6+vec3(0.,uT*.35,0.)); float s=vP.y*1.2+sin(atan(vP.z,vP.x)+uT*2.)*.55+(w-.5)*.7; float crack=smoothstep(.03,.0,abs(vn3(vP*4.2)*.7+vn3(vP*11.)*.3-.5))*.7; vec3 pale=vec3(.46,.42,.52)*(.35+w*.9)*(1.-f*.75)*(1.-crack*.7); col=mix(vec3(.006,0.,.014)+vec3(.35,.08,.9)*crack*.8,pale,smoothstep(-.05,.05,s)); col+=vec3(.9,.4,1.8)*smoothstep(.07,.0,abs(s))*.9+vec3(.5,.15,1.2)*pow(f,3.)*1.5; a=1.;'],
 ];
 const sphere = new THREE.IcosahedronGeometry(1, 5), shard = new THREE.OctahedronGeometry(1.15, 1);
 const materials = LOOK.map(([shift, paint], k) => new THREE.ShaderMaterial({
@@ -45,7 +45,7 @@ const materials = LOOK.map(([shift, paint], k) => new THREE.ShaderMaterial({
 const diskMaterial = color => new THREE.ShaderMaterial({
   uniforms: { uT: time, uC: { value: new THREE.Color(color) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP), a=atan(vP.y,vP.x); float n=vn2(vec2(a*2.+r*5.+uT*4., r*7.-uT*3.)); float k=smoothstep(1.1,1.35,r)*smoothstep(2.6,1.4,r); gl_FragColor=vec4(mix(uC,vec3(1.),smoothstep(1.9,1.2,r)*.6)*2.2,k*(n*1.1+.15));
+  fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP), a=atan(vP.y,vP.x); float n=vn2(vec2(a*2.+r*5.+uT*4., r*7.-uT*3.)); float k=smoothstep(1.1,1.35,r)*smoothstep(2.6,1.4,r); gl_FragColor=vec4(mix(uC,vec3(1.),smoothstep(1.7,1.15,r)*.45)*1.35,k*(n*1.2+.05));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
