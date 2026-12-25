@@ -7,93 +7,117 @@
 <meta name="description" content="Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.">
 <meta name="claude:search" content="Wiz is a dark 3D third-person action game. The player, the Gravewright or the Umbral Regent, carries ten stolen powers through four ruined lands, explores large open lands, chains weapon strings with powers, helps the dead with their quests, breaks the nails that hold four gods, and kills what comes down. Contains blood and horror. Works with keyboard and mouse or touch.">
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="vendor/fonts/noto-serif-display-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/three.core.min.js">
+<link rel="modulepreload" href="vendor/three.module.min.js">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
-<body class="title">
-<canvas id="view"></canvas>
+<body class="loading">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ead6"/><stop offset=".55" stop-color="#c9bb9c"/><stop offset="1" stop-color="#7d6d55"/></linearGradient>
+  <linearGradient id="iron" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1b1617"/><stop offset=".46" stop-color="#5b5152"/><stop offset=".5" stop-color="#b3a596"/><stop offset=".56" stop-color="#4a4041"/><stop offset="1" stop-color="#120e0f"/></linearGradient>
+  <linearGradient id="gilt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d4c1c"/><stop offset=".3" stop-color="#f3d48a"/><stop offset=".62" stop-color="#a87a30"/><stop offset="1" stop-color="#5d3f16"/></linearGradient>
+  <symbol id="logo" viewBox="-60 -900 1500 1110">
+    <path d="M556 -636A312 62 0 0 1 1180 -636" fill="none" stroke="url(#gilt)" stroke-width="15" opacity=".75"/>
+    <path d="M606 -530 558 -550V-604Q585 -608 614 -612Q644 -615 667 -618Q690 -620 698 -619Q712 -615 724 -600Q737 -584 741 -575L618 -101Q611 -87 592 -70Q574 -54 551 -38Q528 -21 506 -8Q483 5 467 11L515 -66ZM379 -11Q376 -13 364 -24Q353 -35 343 -48Q333 -61 332 -66L245 -515L202 -548L239 -620Q259 -619 285 -616Q311 -613 332 -608Q354 -604 360 -600Q367 -593 374 -584Q380 -575 384 -567L459 -110L556 -76L467 11Q456 10 439 6Q422 2 406 -3Q389 -8 379 -11ZM151 -11Q148 -13 136 -25Q125 -37 114 -51Q104 -65 103 -71L10 -515L-33 -548L3 -620Q23 -619 50 -616Q76 -613 98 -608Q119 -604 125 -600Q132 -593 138 -584Q145 -575 149 -567L233 -104L295 -82L414 -84V-70Q378 -49 343 -30Q308 -12 283 0Q258 11 252 11Q249 11 236 8Q222 6 205 2Q188 -1 173 -4Q158 -8 151 -11ZM452 -607H482L531 -293Q532 -289 533 -264Q534 -240 534 -207Q535 -174 536 -140Q536 -107 535 -85L513 -73L438 -533Q437 -544 442 -566Q448 -587 452 -607Z" fill="url(#bone)"/>
+    <path transform="translate(960 0)" d="M47 0Q41 -8 32 -25Q23 -42 21 -47Q71 -128 114 -204Q158 -281 210 -370L207 -382L116 -388L105 -321H39L30 -455H344Q348 -448 357 -434Q366 -419 370 -409Q325 -328 280 -249Q235 -170 190 -90V-76L300 -70L313 -156H380L383 0Z" fill="url(#bone)"/>
+    <g class="nail"><path d="M824 -770h88L896 -70 868 170 840 -70z" fill="url(#iron)" stroke="#0a0708" stroke-width="7"/><path d="M786 -836l22 -18h120l22 18 8 34 -14 34H792l-14 -34z" fill="url(#iron)" stroke="#0a0708" stroke-width="7"/><path d="M786 -836l22 -18h120l22 18z" fill="#8f8378"/></g>
+    <path d="M1180 -636A312 62 0 0 1 912 -575M824 -575A312 62 0 0 1 556 -636" fill="none" stroke="url(#gilt)" stroke-width="19"/><path d="M824 -575L846 -590 858 -566 884 -588 912 -575" fill="none" stroke="#ffe9b0" stroke-width="9"/>
+    <path d="M858 -566c-9 60 5 98 -2 176c-2 26 -16 26 -17 0c-3 -60 9 -110 19 -176z" fill="#d9a441"/>
+  </symbol>
+  <symbol id="i-nail" viewBox="0 0 24 24"><path d="M6 2h12l1 3-1 2h-3.200L12 23 9.200 7H6L5 5z" fill="currentColor"/></symbol>
+</defs></svg>
+<canvas id="view" tabindex="-1"></canvas>
 
 <div id="lens" aria-hidden="true"></div>
 <div id="hud">
-  <div id="where"><b id="realm-name"></b><span id="goal"></span></div>
-  <div id="points"><b id="score">0</b><span>Best <span id="best">0</span></span></div>
-  <div id="boss" hidden><p><span id="boss-name"></span><b id="boss-dmg"></b></p><div class="bar"><i id="boss-old"></i><i id="boss-hp"></i></div><div class="bar" id="poise"><i></i></div></div>
-  <div id="lock" hidden></div>
+  <div id="vitals">
+    <div class="gauge" id="life"><i id="hp-old"></i><i id="hp"></i></div>
+    <div class="gauge" id="breath"><i></i></div>
+    <div id="will" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10l2-4 3 1 1-3 3 1 1 3 3 1 1 4-1 5-4 3-1 2H8v-3l-3-4z" fill="currentColor"/></svg><div class="gauge"><i></i></div></div>
+    <div id="where"><span id="nails" aria-hidden="true"></span><b id="realm-name"></b><span id="goal"></span></div>
+    <div id="tracker"></div>
+  </div>
   <div id="cross"></div>
+  <div id="lock" hidden></div>
   <div id="marks"></div>
   <div id="numbers"></div>
   <div id="combo"><b></b><div class="bar"><i></i></div><span id="hits"></span><p id="string"></p></div>
-  <div id="tracker"></div>
-  <button id="prompt" hidden></button>
-  <div id="talk" role="status"><b></b><p></p></div>
   <canvas id="mini" width="380" height="380" aria-label="Map"></canvas>
-  <div id="toast" role="status"></div>
-  <button id="burst" aria-label="Burst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="ring" cx="50" cy="50" r="44" pathLength="100"/></svg><i></i><kbd>R</kbd></button>
-  <div id="foot">
-    <div id="vitals"><div><div class="bar" id="life"><i id="hp"></i></div><div class="bar" id="breath"><i></i></div></div><span id="flask"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 1h6v2h-1v5l5 9a4 4 0 0 1-3.500 6h-7A4 4 0 0 1 5 17l5-9V3H9z"/></svg><b></b><kbd>C</kbd></span></div>
+  <div id="cards" role="status"></div>
+  <div id="kit">
+    <p id="held"></p>
     <div id="spells"></div>
+    <button id="burst" aria-label="Burst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="ring" cx="50" cy="50" r="45" pathLength="100"/></svg><i></i><kbd>R</kbd></button>
+    <span id="flask"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 1h6v2h-1v5l5 9a4 4 0 0 1-3.500 6h-7A4 4 0 0 1 5 17l5-9V3H9z"/></svg><b></b><kbd>C</kbd></span>
   </div>
   <div id="stick"><div id="knob"></div></div>
   <div id="pads"><button id="t-drink">Drink</button><button id="t-lock">Lock</button><button id="t-blink">Roll</button><button id="t-jump">Jump</button><button id="t-lift">Lift</button><button id="t-power">Power</button><button id="t-cast">Strike</button></div>
   <button id="t-pause" aria-label="Pause">II</button>
 </div>
 
-<main id="title" class="screen">
-  <header>
-    <h1>Wiz</h1>
-    <p>Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.</p>
-    <div id="who" role="group" aria-label="Character"></div>
-    <button id="play" class="big">Go down</button>
-    <p id="controls" class="keys"><span><b>WASD</b> move</span><span><b>Left click</b> strike</span><span><b>1–5, right click</b> powers</span><span><b>E</b> launch</span><span><b>Space</b> jump twice</span><span><b>Shift</b> roll, hold to run</span><span><b>T</b> lock on</span><span><b>C</b> drink</span><span><b>R</b> burst</span><span><b>Q</b> speak, use</span><span><b>Tab</b> map</span></p>
-    <p id="thumbs">Left thumb moves. Right thumb aims. Hold Strike.</p>
-  </header>
-  <nav id="realms" aria-label="Lands"></nav>
+<!-- Two columns hold every text that comes and goes, so that no text can cover another. -->
+<div id="high"><div id="area" role="status"><b></b></div><div id="toast" role="status"></div><div id="voice-god"></div></div>
+<div id="low">
+  <div id="voice" role="status"></div>
+  <div id="talk" role="status"><b></b><p></p></div>
+  <button id="prompt" hidden></button>
+  <div id="boss" hidden><p><span id="boss-name"></span><b id="boss-dmg"></b></p><div class="gauge"><i id="boss-old"></i><i id="boss-hp"></i></div><div class="gauge" id="poise"><i></i></div></div>
+</div>
+
+<main id="title" class="screen" data-page="menu">
+  <header><h1 aria-label="Wiz"><svg><use href="#logo"/></svg></h1></header>
+  <section data-for="menu">
+    <p class="lead">Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.</p>
+    <nav class="menu"><button id="play">Go down</button><button data-go="land">Land<small id="now-land"></small></button><button data-go="who">Figure<small id="now-who"></small></button><button data-go="keys">Controls</button><button class="mute">Sound: on</button></nav>
+  </section>
+  <section data-for="land" id="lands"><h2>Choose a land</h2><nav id="realms" class="menu" aria-label="Lands"></nav><button class="back">Back</button></section>
+  <section data-for="who"><h2>Choose who goes down</h2><div id="who" class="menu" role="group" aria-label="Character"></div><p id="who-line"></p><button class="back">Back</button></section>
+  <section data-for="keys"><h2>Controls</h2><dl class="keys keyed"></dl><p id="thumbs">Left thumb moves. Right thumb aims. Hold Strike. Tap the round map to open the chart.</p><button class="back">Back</button></section>
 </main>
 
-<div id="paused" class="screen panel"><div>
-  <h2>Paused</h2>
-  <div class="row"><button id="resume" class="big">Resume</button><button id="quit">Leave</button><button id="mute">Sound: on</button></div>
-  <dl id="hand"></dl>
-  <h3>Strings</h3>
-  <dl>
-    <dt>Strike, four times</dt><dd>The fourth blow opens the ground and lets the selected power out</dd>
-    <dt>E, then Strike</dt><dd>Throw them up, hold E to follow, cut them in the air. The third blow drives them down</dd>
-    <dt>Roll, then Strike</dt><dd>A long cut that crosses the gap</dd>
-    <dt>A power inside a string</dt><dd>It hits 50% harder and returns in half the time. Go on with the string after it</dd>
-    <dt>Rank</dt><dd>Different blows raise it, wounds lower it. A higher rank hits harder</dd>
-  </dl>
-  <h3>What one wound does to the next</h3>
-  <dl>
-    <dt>Cuts</dt><dd>They bleed and add up. The fifth is a rupture</dd>
-    <dt>Lunge at the bleeding</dt><dd>The blood boils</dd>
-    <dt>Disc on the burning</dt><dd>The black fire jumps to everything near</dd>
-    <dt>Break what is held</dt><dd>Crushed, for much more damage</dd>
-    <dt>Fists on the frozen</dt><dd>They shatter. Light on the frozen splits into three</dd>
-    <dt>Roll</dt><dd>Nothing can hurt you in the first part of a roll. Roll into the blow, not away from it. Time slows if you roll at the last moment</dd>
-    <dt>Break a god</dt><dd>Heavy blows wear down the thin bar. When the god kneels, press E in front of it</dd>
-    <dt>Drink</dt><dd>Four times. Lanterns fill the flask. A god sees you drink</dd>
-    <dt>Burst</dt><dd>Hits fill the ring. When it is full, press R</dd>
-  </dl>
-  <p class="keys"><span><b>WASD</b> move</span><span><b>Left click</b> strike</span><span><b>Right click or F</b> selected power</span><span><b>1–5</b> cast that power</span><span><b>Wheel</b> select</span><span><b>E</b> launch</span><span><b>Space</b> jump</span><span><b>Shift</b> roll, hold to run, dash in the air</span><span><b>T or middle click</b> lock on</span><span><b>C</b> drink</span><span><b>R</b> burst</span><span><b>Q</b> speak, use</span><span><b>Tab</b> map</span><span><b>Esc</b> pause</span><span><b>M</b> sound</span></p>
-</div></div>
+<div id="paused" class="screen"><div class="side"><h2>Paused</h2><p id="tally"></p><nav class="menu"><button id="resume">Go on</button><button data-tab="powers">Powers</button><button data-tab="strings">Strings</button><button data-tab="wounds">Wounds</button><button data-tab="keys">Controls</button><button id="mute" class="mute">Sound: on</button><button id="quit">Leave the land</button></nav></div>
+  <div class="leaf" tabindex="0">
+    <section data-tab="powers"><h3>The dead lend you their hands</h3><dl id="hand"></dl></section>
+    <section data-tab="strings" hidden><h3>Blows that follow each other</h3><dl>
+      <dt>Strike, four times</dt><dd>The fourth blow opens the ground and lets the selected power out</dd>
+      <dt>E, then Strike</dt><dd>Throw them up, hold E to follow, cut them in the air. The third blow drives them down</dd>
+      <dt>Roll, then Strike</dt><dd>A long cut that crosses the gap</dd>
+      <dt>A power inside a string</dt><dd>It hits 50% harder and returns in half the time. Go on with the string after it</dd>
+      <dt>Rank</dt><dd>Different blows raise it, wounds lower it. A higher rank hits harder</dd>
+      <dt>Burst</dt><dd>Hits fill the ring. When it is full, press R</dd>
+    </dl></section>
+    <section data-tab="wounds" hidden><h3>What one wound does to the next</h3><dl>
+      <dt>Cuts</dt><dd>They bleed and add up. The fifth is a rupture</dd>
+      <dt>Lunge at the bleeding</dt><dd>The blood boils</dd>
+      <dt>Disc on the burning</dt><dd>The black fire jumps to everything near</dd>
+      <dt>Break what is held</dt><dd>Crushed, for much more damage</dd>
+      <dt>Fists on the frozen</dt><dd>They shatter. Light on the frozen splits into three</dd>
+      <dt>Roll</dt><dd>Nothing can hurt you in the first part of a roll. Roll into the blow, not away from it. Time slows if you roll at the last moment</dd>
+      <dt>Break a god</dt><dd>Heavy blows wear down the thin bar. When the god kneels, press E in front of it</dd>
+      <dt>Drink</dt><dd>Four times. Lanterns fill the flask. A god sees you drink</dd>
+    </dl></section>
+    <section data-tab="keys" hidden><h3>Controls</h3><dl class="keys keyed"></dl></section>
+  </div>
+</div>
 
-<div id="chart" class="screen"><canvas id="atlas" aria-label="Map of the land"></canvas><p id="legend"></p><button id="chart-close">Close</button></div>
+<div id="chart" class="screen"><div class="paper"><canvas id="atlas" aria-label="Map of the land"></canvas><aside><h2 id="chart-name"></h2><p id="chart-line"></p><ul id="signs"></ul><p id="legend"></p><button id="chart-close">Close</button></aside></div></div>
 
-<div id="over" class="screen panel"><div>
+<div id="over" class="screen"><div>
   <h2 id="over-title"></h2>
-  <p id="over-detail"></p>
-  <div class="row"><button id="again" class="big">Get up</button><button id="home">Choose a land</button></div>
+  <p id="over-detail"></p><p id="over-score"></p>
+  <div class="menu"><button id="again">Get up</button><button id="home">Choose a land</button></div>
 </div></div>
 
 <div id="fell" role="status"><b></b></div>
 <div id="banner" aria-hidden="true"><span></span><b></b></div>
-<div id="voice" role="status"></div>
 <div id="black"><div id="page" role="status"></div><p><span class="keys">Click or press a key to go on. Esc skips.</span><span id="tap">Tap to go on.</span></p></div>
 <div id="fade"></div>
-<div id="loading">Opening the ground…</div>
+<div id="loading" role="status"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg><p id="tip"></p><p id="stage"></p></div>
 <script type="module" src="src/main.js"></script>
 <script>
-  if (location.protocol === 'file:') document.getElementById('loading').textContent = 'Wiz needs a web server. In this folder run: python3 -m http.server';
+  if (location.protocol === 'file:') document.getElementById('stage').textContent = 'Wiz needs a web server. In this folder run: python3 -m http.server';
 </script>
 </body>
 </html>

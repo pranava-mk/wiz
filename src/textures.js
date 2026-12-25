@@ -19,15 +19,16 @@ const HEIGHT = {
   cloth: 'vec2 q=u*96.; float a=sin(q.x*6.2832)*.5+.5,b=sin(q.y*6.2832)*.5+.5; return mix(a,b,step(.5,fract((floor(q.x)+floor(q.y))*.5)))*.18+F(u*8.,8.)*.5;',
 };
 export const detail = {};
+// The textures exist at once and are painted later: the driver builds all the shaders at the same time while the land is made. Wait for the result before the first frame.
 export function makeDetails(renderer) {
-  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); scene.add(quad);
-  for (const [name, code] of Object.entries(HEIGHT)) {
-    const size = 1024, rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: 4 });
-    quad.material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 u; ${NOISE} float h(vec2 u){ ${code} }
-      void main(){ float e=1./${size}.; float c=h(u); float x=h(u+vec2(e,0.))-c, y=h(u+vec2(0.,e))-c; vec3 n=normalize(vec3(-x*16.,-y*16.,1.)); gl_FragColor=vec4(n.xy*.5+.5,clamp(c*.9+.02,0.,1.),1.); }` });
-    renderer.setRenderTarget(rt); renderer.render(scene, camera); quad.material.dispose(); detail[name] = rt.texture;
-  }
-  renderer.setRenderTarget(null);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), plane = new THREE.PlaneGeometry(2, 2), size = 1024;
+  const jobs = Object.entries(HEIGHT).map(([name, code]) => {
+    const rt = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false, anisotropy: 4 }), scene = new THREE.Scene();
+    const quad = new THREE.Mesh(plane, new THREE.ShaderMaterial({ vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 u; ${NOISE} float h(vec2 u){ ${code} }
+      void main(){ float e=1./${size}.; float c=h(u); float x=h(u+vec2(e,0.))-c, y=h(u+vec2(0.,e))-c; vec3 n=normalize(vec3(-x*16.,-y*16.,1.)); gl_FragColor=vec4(n.xy*.5+.5,clamp(c*.9+.02,0.,1.),1.); }` })); quad.frustumCulled = false; scene.add(quad);
+    detail[name] = rt.texture; renderer.setRenderTarget(rt); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); return { rt, scene, quad, ready };
+  });
+  return Promise.race([Promise.all(jobs.map(o => o.ready)), new Promise(r => setTimeout(r, 9000))]).then(() => { for (const o of jobs) { renderer.setRenderTarget(o.rt); renderer.render(o.scene, camera); o.quad.material.dispose(); } renderer.setRenderTarget(null); plane.dispose(); });
 }
 
 const canvas = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };

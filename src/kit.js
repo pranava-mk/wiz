@@ -144,7 +144,7 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         vec2 off = vec2(.75,.45)*(gust*1.5+fl*.35)*sw;
         ${leaf ? 'off += vec2(sin(uTime*4.+uv.x*7.+wp0.x),cos(uTime*3.6+uv.y*7.+wp0.z))*.035;' : ''}
         ${grass ? `vTip = clamp(position.y*1.3,0.,1.); vec2 pd = wp0.xz-uPlayer.xz; float pl=length(pd); off += pd/(pl+.05)*smoothstep(1.7,.2,pl)*step(abs(wp0.y-uPlayer.y),2.)*vTip*.9;
-        vec2 bd = wp0.xz-uBlast.xz; float bl=length(bd); off += bd/(bl+.05)*uBlast.w*smoothstep(uBlast.y,uBlast.y*.3,bl)*vTip*1.3; transformed.y -= min(length(off)*.45,.6)*vTip*.8; transformed.y *= smoothstep(50.,34.,length(pd));` : ''}
+        vec2 bd = wp0.xz-uBlast.xz; float bl=length(bd); off += bd/(bl+.05)*uBlast.w*smoothstep(uBlast.y,uBlast.y*.3,bl)*vTip*1.3; transformed.y -= min(length(off)*.45,.6)*vTip*.8; transformed.y *= smoothstep(.8,2.6,distance(wp0.xyz,cameraPosition)); transformed.y *= smoothstep(50.,34.,length(pd));` : ''}
         #ifdef USE_INSTANCING
           vec3 lo = vec3(off.x,0.,off.y)*mat3(instanceMatrix)/max(dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),.01); transformed += lo;
         #else
@@ -165,7 +165,7 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
       .replace('#include <normal_fragment_begin>', leaf || grass ? NO_FLIP : '#include <normal_fragment_begin>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surface && !local ? `normal = normalize(normal + (viewMatrix*vec4(dOff*${bump.toFixed(2)}*2.,0.)).xyz);` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n vec3 toEye = normalize(cameraPosition-vWp); ${leaf || grass ? `totalEmissiveRadiance += diffuseColor.rgb*uSunCol*pow(max(dot(-toEye,uSunDir),0.),4.)*${leaf ? '.42' : '.34*vTip'};` : ''}
-        ${grass ? 'float gw = smoothstep(.55,.95,sin(vWp.x*.09+vWp.z*.07+uTime*1.1)*.5+.5); diffuseColor.rgb *= 1.+gw*vTip*.38;' : ''}\n${glow}`)
+        ${grass ? 'float gw = smoothstep(.55,.95,sin(vWp.x*.09+vWp.z*.07+uTime*1.1)*.5+.5); diffuseColor.rgb *= 1.+gw*vTip*.38;' : ''} ${leaf ? 'if (fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))) > smoothstep(.9,3.,distance(vWp,cameraPosition))) discard;' : ''}\n${glow}`)
       .replace('#include <opaque_fragment>', `float rimF = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.5);
         ${leaf || grass ? '' : 'outgoingLight += uRim * rimF * .10 * (diffuseColor.rgb + .03);'}
         ${leaf || grass ? '' : `{ vec3 wn = normalize((vec4(normal,0.)*viewMatrix).xyz), hv = normalize(uSunDir+toEye); float rough = clamp(${gloss ? '.62' : '.86'}-(lum-.5)*.5,.3,1.), a2 = rough*rough*rough*rough, nh = max(dot(wn,hv),0.), dd = nh*nh*(a2-1.)+1.; float shade = clamp(dot(reflectedLight.directDiffuse,vec3(.4))/max(dot(diffuseColor.rgb,vec3(.4)),.02),0.,1.); outgoingLight += uSunCol*min(a2/(3.14159*dd*dd),6.)*.055*shade; outgoingLight *= mix(1.,smoothstep(-.05,.42,lum),${surface ? '.55' : '0.'}); }`}

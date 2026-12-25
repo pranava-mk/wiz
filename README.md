@@ -35,20 +35,29 @@ Story pages show before each land. Click or push a key to go on. Push `Esc` to s
 | Control | Action |
 | --- | --- |
 | `W` `A` `S` `D` | Move |
-| Mouse | Aim. Hold the left button to cast |
-| `1` to `5`, or wheel | Select a power |
-| Right button | Cast the fifth power |
+| Mouse | Look |
+| Left button | Strike |
+| Right button, or `F` | Use the selected power |
+| `1` to `5` | Use that power at once |
+| Wheel | Select a power |
+| `Shift` | Roll. Hold it to run |
 | `Space` | Jump. Push again in the air for a second jump |
-| `Shift` | Blink |
+| `E` | Launch, and finish a kneeling god |
+| `T`, or middle button | Lock the camera on a target |
+| `C` | Drink |
 | `R` | Burst, when the ring is full |
+| `Q` | Speak, use, rest at a lit lantern |
+| `Tab` | Sea chart |
 | `Esc` or `P` | Pause |
 | `M` | Sound on or off |
+
+A lit lantern is a place to rest. Rest fills your life and your flask. If you fall, you get up at the last lantern that you lit.
 
 On a touch screen, the left thumb moves, the right thumb aims, and buttons do the other actions.
 
 ### Characters
 
-Select a character on the title screen, or push `C` there.
+Select a character on the title screen, under **Figure**.
 
 The two characters have different powers and tell different sides of the story.
 
