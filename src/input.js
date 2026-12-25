@@ -1,7 +1,7 @@
 // Keyboard, mouse (pointer lock) and touch, reduced to a few values the game reads.
 import { unlock } from './audio.js';
 
-export const input = { lookX: 0, lookY: 0, cast: false, moveX: 0, moveY: 0, touch: matchMedia('(pointer: coarse)').matches };
+export const input = { lookX: 0, lookY: 0, cast: false, power: false, moveX: 0, moveY: 0, touch: matchMedia('(pointer: coarse)').matches };
 const down = new Set(), pressed = new Set();
 export const held = (...codes) => codes.some(c => down.has(c));
 export const hit = (...codes) => codes.some(c => pressed.has(c));
@@ -17,7 +17,7 @@ export function initInput(canvas, game) {
     unlock();
   });
   addEventListener('keyup', e => down.delete(e.code));
-  const release = () => { down.clear(); input.cast = false; };
+  const release = () => { down.clear(); input.cast = input.power = false; };
   addEventListener('blur', () => { release(); game.pause(); });
 
   // ---- mouse
@@ -27,10 +27,10 @@ export function initInput(canvas, game) {
     unlock();
     if (!game.playing()) return;
     if (!locked() && !input.touch) game.lock();
-    if (e.button === 0) input.cast = true;
-    if (e.button === 2) pressed.add('Digit5Cast');
+    if (e.button === 0) { input.cast = true; pressed.add('Strike'); }
+    if (e.button === 2) input.power = true;
   });
-  addEventListener('mouseup', e => { if (e.button === 0) input.cast = false; });
+  addEventListener('mouseup', e => { if (e.button === 0) input.cast = false; if (e.button === 2) input.power = false; });
   addEventListener('mousemove', e => {
     if (!game.playing() || input.touch || ignore-- > 0) return;
     input.lookX += Math.max(-150, Math.min(150, e.movementX));
@@ -73,11 +73,12 @@ export function initInput(canvas, game) {
     if (look?.id === e.pointerId) look = null;
   };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
-  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR']]) {
+  for (const [id, code] of [['t-jump', 'Space'], ['t-blink', 'ShiftLeft'], ['burst', 'KeyR'], ['t-lift', 'KeyE'], ['prompt', 'KeyQ']]) {
     document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
   }
-  const fire = document.getElementById('t-cast');
-  fire.addEventListener('pointerdown', e => { e.preventDefault(); fire.setPointerCapture(e.pointerId); input.cast = true; });
-  for (const n of ['pointerup', 'pointercancel']) fire.addEventListener(n, () => { input.cast = false; });
+  for (const id of ['mini', 'where']) document.getElementById(id).addEventListener('pointerdown', e => { e.preventDefault(); game.key('Tab'); });
+  for (const [id, set] of [['t-cast', v => { input.cast = v; if (v) pressed.add('Strike'); }], ['t-power', v => { input.power = v; }]]) {
+    const pad = document.getElementById(id); pad.addEventListener('pointerdown', e => { e.preventDefault(); pad.setPointerCapture(e.pointerId); set(true); }); for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, () => set(false));
+  }
   document.getElementById('t-pause').addEventListener('click', () => game.pause());
 }

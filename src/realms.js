@@ -6,7 +6,7 @@ import { sculpt, pair, chain, CORPSE_PARTS, CORPSES, FLESH, BONE, IRON, TAR } fr
 import { LANDS } from './story.js';
 const { part, bake, scatter, meshes, cyl, cone, ico, box, sph, tor, lathe, lumpy, bend, fbm, noise2, smooth, lerp, TAU, R, time, GLSL_NOISE, leaves } = K;
 
-const SIZE = 240, CELLS = 224;
+export const SIZE = 520, CELLS = 400;
 const OUTPUT = `#include <tonemapping_fragment>
 #include <colorspace_fragment>`;
 
@@ -41,7 +41,7 @@ function liquidMaterial(kind, y, heights) {
       }`,
   });
 }
-function liquid(kind, y, size = 260, heights = null) {
+function liquid(kind, y, size = SIZE + 40, heights = null) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), liquidMaterial(kind, y, heights));
   m.position.y = y; m.renderOrder = 1; return m;
 }
@@ -127,9 +127,9 @@ function dragon(color, belly, glow, wing) {
   const wm = K.litMaterial({ side: THREE.DoubleSide }), wg = bake([part(wingShape, wing)]).solid;
   const wings = [1, -1].map(s => { const w = new THREE.Mesh(wg, wm), h = new THREE.Group(); w.scale.x = s; h.add(w); g.add(h); return h; });
   const o = new THREE.Object3D(), a = new THREE.Vector3(), b = new THREE.Vector3();
-  const path = (t, v) => v.set(Math.cos(t) * (88 + Math.sin(t * 3) * 22), 40 + Math.sin(t * 2.3) * 9 + Math.sin(t * 9) * 1.5, Math.sin(t) * (88 + Math.cos(t * 2) * 18));
+  const path = (t, v) => v.set(Math.cos(t) * (140 + Math.sin(t * 3) * 34), 40 + Math.sin(t * 2.3) * 9 + Math.sin(t * 9) * 1.5, Math.sin(t) * (140 + Math.cos(t * 2) * 30));
   g.userData.tick = () => {
-    const T = time.value * 0.13;
+    const T = time.value * 0.085;
     for (let i = -1; i < n; i++) {
       const t = T - i * 0.0165; path(t, a); path(t + 0.01, b); o.position.copy(a); o.lookAt(b);
       if (i < 0) { head.position.copy(a); head.quaternion.copy(o.quaternion); head.scale.setScalar(1.3); continue; }
@@ -177,7 +177,7 @@ export const REALMS = [
     fog: ['#4a5248', 9, 118], hemi: ['#8fa6a4', '#3a3220', 1.25], sun: ['#e8c48a', 2.7], rim: '#d8e0b0', exposure: 1.5, sat: 0.86, rays: 0.5, rock: '#4c4a42',
     song: { root: 146.8, bpm: 62, voice: 'triangle', level: 0.045, chords: [[-12, -5, 0, 3], [-11, -4, 1, 3], [-12, -6, 0, 3], [-13, -5, -1, 2]], arp: [0, -1, 2, -1, 3, -1, 1, -1], melody: [12, null, null, null, null, null, 13, null, null, null, 12, null, null, null, null, null, 7, null, null, null, 8, null, 6, null, null, null, null, null, null, null, null, null], drums: ['x.....x.........', '........x.......', '....x.......x...'] },
     base: (x, z) => { const ridge = Math.abs(noise2(x * 0.022 + 5, z * 0.022 + 2) * 2 - 1); return fbm(x * 0.03, z * 0.03) * 6 - 2 - (1 - smooth(0.02, 0.16, ridge)) * 3.6; },
-    outer: (x, z, d) => smooth(R, R + 34, d) * (10 + fbm(x * 0.03, z * 0.03) * 16),
+    hills: 15, outer: (x, z, d) => smooth(R, R + 34, d) * (10 + fbm(x * 0.03, z * 0.03) * 16),
     paint(c, x, z, h, path) { c.set('#2c3420').lerp(C('#565434'), fbm(x * 0.09, z * 0.09)); if (h < -1.1) c.lerp(C('#3a1410'), 0.85); c.lerp(C('#5a4a3a'), (1 - smooth(1.2, 3, path)) * 0.8); c.lerp(C('#4a1410'), smooth(0.62, 0.78, noise2(x * 0.11 + 7, z * 0.11)) * 0.7); },
     ground: { surface: () => detail.ground, scale: 0.16, color: 'float gn=vn2(wp.xz*.22); diffuseColor.rgb*=.84+gn*.3;' },
     build: buildForest,
@@ -189,7 +189,7 @@ export const REALMS = [
     fog: ['#3e100c', 16, 150], hemi: ['#8a7c98', '#6a2a1a', 1.15], sun: ['#ffb488', 3], rim: '#ff7a3a', exposure: 1, sat: 0.95, rock: '#2e2224',
     song: { root: 110, bpm: 88, voice: 'sawtooth', level: 0.02, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -5, 0, 3], [-14, -7, -2, 1]], arp: [0, 0, 2, 0, 3, 0, 2, 1], melody: [0, null, null, null, 1, null, 0, null, -4, null, null, null, -5, null, null, null, 0, null, 3, null, 5, null, 4, null, 1, null, null, null, 0, null, null, null], drums: ['x..x..x.x..x..x.', '....x.......x.xx', '..x...x...x...x.'] },
     base: (x, z) => { const ridge = Math.abs(noise2(x * 0.026 + 9, z * 0.026 + 4) * 2 - 1); return fbm(x * 0.05, z * 0.05) * 7 - 1.6 - (1 - smooth(0.05, 0.2, ridge)) * 5; },
-    outer: (x, z, d) => smooth(R, R + 30, d) * (6 + fbm(x * 0.05, z * 0.05) * 34),
+    hills: 19, outer: (x, z, d) => smooth(R, R + 30, d) * (6 + fbm(x * 0.05, z * 0.05) * 34),
     paint(c, x, z, h, path) { c.set('#28242c').lerp(C('#4c444c'), fbm(x * 0.12, z * 0.12)); c.lerp(C('#7c6f70'), (1 - smooth(1.2, 3, path)) * 0.7); },
     ground: {
       surface: () => detail.basalt, scale: 0.14, bump: 1.3, gloss: 0.3,
@@ -221,7 +221,7 @@ export const REALMS = [
     fog: ['#6a3a2c', 34, 290], hemi: ['#a89aa8', '#6a4438', 1.35], sun: ['#ffc08a', 3.3], rim: '#ffcf9a', exposure: 0.98, sat: 0.9, rays: 0.55, rock: '#5a4a46',
     song: { root: 174.6, bpm: 58, voice: 'sine', level: 0.06, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -6, -1, 3], [-16, -9, -4, 0]], arp: [0, -1, -1, 2, -1, 3, -1, -1], melody: [12, null, null, null, 11, null, null, null, 8, null, null, null, 7, null, null, null, 12, null, null, null, 15, null, 14, null, 11, null, null, null, null, null, null, null], drums: ['x.......x.......', '............x...', 'x...x...x...x...'] },
     base: (x, z) => fbm(x * 0.035, z * 0.035) * 7 - 2.4,
-    outer: (x, z, d) => -smooth(R + 1, R + 9, d + fbm(x * 0.1, z * 0.1) * 5) * 46,
+    hills: 22, outer: (x, z, d) => -smooth(R + 1, R + 9, d + fbm(x * 0.1, z * 0.1) * 5) * 46,
     paint(c, x, z, h, path) { c.set('#4e4630').lerp(C('#7a6a44'), fbm(x * 0.08, z * 0.08)); if (h < -5) c.set('#4a3a38'); c.lerp(C('#8a7a68'), 1 - smooth(1.6, 2.8, path)); c.lerp(C('#4a1612'), smooth(0.64, 0.78, noise2(x * 0.1 + 3, z * 0.1)) * 0.75); },
     ground: { surface: () => detail.ground, scale: 0.16, color: 'float gn=vn2(wp.xz*.2); diffuseColor.rgb*=.86+gn*.28;' },
     build: buildSky,
@@ -232,37 +232,38 @@ const SAC = bake([sculpt([[[0, -0.05, 0], [0.86, 0.9, 0.84]], [[0.4, 0.4, 0.2], 
 const _colors = {};
 const C = hex => _colors[hex] ??= new THREE.Color(hex);
 
-export function buildRealm(index) {
-  const def = REALMS[index], group = new THREE.Group(), rng = K.seeded(def.seed), colliders = [];
-  const wards = Array.from({ length: def.nails }, (_, i) => {
-    const a = def.turn + i / def.nails * TAU, r = 41 + rng() * 6;
-    return { x: Math.round(Math.cos(a) * r), z: Math.round(Math.sin(a) * r), charge: 0, hp: 130, awake: false, guarded: false };
-  });
-  const pathDistance = (x, z) => {
-    let d = Math.hypot(x, z) - 7;
-    for (const w of wards) {
-      const t = K.clamp((x * w.x + z * w.z) / (w.x * w.x + w.z * w.z), 0, 1);
-      d = Math.min(d, Math.hypot(x - w.x * t + Math.sin(t * 9) * 1.5, z - w.z * t), Math.hypot(x - w.x, z - w.z) - 5);
-    }
-    return Math.max(0, d);
-  };
-
-  // ---- terrain
-  const n = CELLS + 1, cell = SIZE / CELLS, heights = new Float32Array(n * n);
-  const geometry = new THREE.PlaneGeometry(SIZE, SIZE, CELLS, CELLS).rotateX(-Math.PI / 2);
-  const pos = geometry.attributes.position, colors = new Float32Array(pos.count * 3), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), d = Math.hypot(x, z), p = pathDistance(x, z);
-    const y = def.flat ? 0 : lerp(0.5, def.base(x, z), smooth(2.5, 10, p)) + def.outer(x, z, d);
-    heights[i] = y; pos.setY(i, y);
-    def.paint(c, x, z, y, p); colors.set([c.r, c.g, c.b], i * 3);
+// The plan of a land: nails far out, then graves with lanterns, camps, people and quest places between them, and roads that join everything.
+const KINDS = { nail: [106, 158, 6], grave: [52, 150, 5], camp: [58, 168, 9], person: [20, 96, 4], place: [74, 166, 11] };
+function plan(def, rng) {
+  const sites = [{ kind: 'grave', x: 9, z: 7, r: 4, i: 0 }], count = { nail: def.nails, person: 3, place: 4, camp: 8, grave: 6 };
+  for (const kind of ['nail', 'person', 'place', 'camp', 'grave']) for (let i = 0; i < count[kind]; i++) {
+    const [a, b, r] = KINDS[kind]; let best = null, wide = -1; for (let k = 0; k < 40; k++) { const t = kind === 'nail' ? def.turn + (i + (rng() - 0.5) * 0.35) / def.nails * TAU : rng() * TAU, d = kind === 'person' ? [20, 58, 92][i] + rng() * 8 : a + Math.sqrt(rng()) * (b - a), x = Math.cos(t) * d, z = Math.sin(t) * d, room = Math.min(...sites.map(s => Math.hypot(s.x - x, s.z - z) - s.r - r)); if (room > wide) { wide = room; best = { kind, x: Math.round(x), z: Math.round(z), r, i: kind === 'grave' ? i + 1 : i }; } if (kind === 'nail' || (kind === 'person' && !i && room > 8)) break; } sites.push(best);
   }
-  geometry.computeVertexNormals();
-  if (def.rock) { const N = geometry.attributes.normal, rock = C(def.rock); for (let i = 0; i < pos.count; i++) { const k = smooth(0.86, 0.68, N.getY(i)); if (k > 0) { c.fromArray(colors, i * 3).lerp(rock, k); c.toArray(colors, i * 3); } } }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  // Every place joins its nearest neighbour that is closer to the middle; then some places also join sideways, so that roads make loops.
+  const roads = [], join = (a, b) => { if (roads.some(o => (o.a === a && o.b === b) || (o.a === b && o.b === a))) return; const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), n = Math.max(3, Math.round(l / 2)), w = (rng() - 0.5) * Math.min(26, l * 0.3), v = rng() * 6, pts = []; for (let i = 0; i <= n; i++) { const t = i / n, q = Math.sin(t * Math.PI) * w + Math.sin(t * 9 + v) * Math.sin(t * Math.PI) * 2.2; pts.push([a.x + dx * t - dz / l * q, a.z + dz * t + dx / l * q]); } roads.push({ a, b, pts, l }); };
+  const middle = { x: 0, z: 0, r: 7, kind: 'start' }, gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), out = s => Math.hypot(s.x, s.z);
+  for (const s of sites) join(s, [middle, ...sites].filter(o => o !== s && out(o) < out(s) - 4).sort((a, b) => gap(a, s) - gap(b, s))[0] ?? middle); for (const s of sites) { const o = sites.filter(q => q !== s && gap(q, s) > 14 && gap(q, s) < 78).sort((a, b) => gap(a, s) - gap(b, s))[1]; if (o) join(s, o); }
+  return { sites, roads, middle };
+}
+
+export function buildRealm(index) {
+  const def = REALMS[index], group = new THREE.Group(), rng = K.seeded(def.seed), colliders = [], { sites, roads, middle } = plan(def, rng);
+  const wards = sites.filter(s => s.kind === 'nail').map(s => ({ x: s.x, z: s.z, charge: 0, hp: 130, awake: false, guarded: false }));
+  // Distance to the nearest road or square, kept as a grid of one-metre cells.
+  const ways = new Float32Array(SIZE * SIZE).fill(60), stamp = (x, z, r, far) => { const X = Math.round(x + SIZE / 2), Z = Math.round(z + SIZE / 2), q = Math.ceil(r + far); for (let j = Math.max(0, Z - q); j <= Math.min(SIZE - 1, Z + q); j++) for (let i = Math.max(0, X - q); i <= Math.min(SIZE - 1, X + q); i++) { const d = Math.max(0, Math.hypot(i - SIZE / 2 - x, j - SIZE / 2 - z) - r), k = j * SIZE + i; if (d < ways[k]) ways[k] = d; } };
+  for (const o of roads) for (const [x, z] of o.pts) stamp(x, z, 0, 12); for (const s of [middle, ...sites]) stamp(s.x, s.z, s.r, 12);
+  const pathDistance = (x, z) => { const u = K.clamp(x + SIZE / 2, 0, SIZE - 1.001), v = K.clamp(z + SIZE / 2, 0, SIZE - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * SIZE + i; return lerp(lerp(ways[k], ways[k + 1], a), lerp(ways[k + SIZE], ways[k + SIZE + 1], a), b); };
+  // Points along the roads, each with the direction of the road.
+  const along = (every, start = 9) => roads.flatMap(o => { const list = [], n = o.pts.length; for (let d = start; d < o.l - start * 0.7; d += every) { const i = Math.min(n - 2, Math.floor(d / o.l * (n - 1))), [x, z] = o.pts[i], [x2, z2] = o.pts[i + 1]; list.push({ x, z, ry: Math.atan2(x2 - x, z2 - z) }); } return list; });
+
+  // ---- terrain: hills lie under both the roads and the wild ground
+  const n = CELLS + 1, cell = SIZE / CELLS, heights = new Float32Array(n * n), colors = new Float32Array(n * n * 3), c = new THREE.Color();
+  const hill = (x, z) => def.hills ? def.hills * smooth(0.46, 0.86, fbm(x * 0.0105 + def.seed, z * 0.0105 + 3, 3) * 1.12) * smooth(16, 60, Math.hypot(x, z)) : 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i * cell - SIZE / 2, z = j * cell - SIZE / 2, d = Math.hypot(x, z), p = pathDistance(x, z), k = j * n + i, y = def.flat ? 0 : lerp(0.5, def.base(x, z), smooth(2.5, 10, p)) + def.outer(x, z, d) + hill(x, z); heights[k] = y; def.paint(c, x, z, y, p); colors.set([c.r, c.g, c.b], k * 3); }
+  const normals = new Float32Array(n * n * 3), rock = def.rock ? C(def.rock) : null; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x = heights[j * n + Math.max(0, i - 1)] - heights[j * n + Math.min(CELLS, i + 1)], z = heights[Math.max(0, j - 1) * n + i] - heights[Math.min(CELLS, j + 1) * n + i], y = 2 * cell, l = Math.hypot(x, y, z); normals.set([x / l, y / l, z / l], k * 3); if (rock) { const q = smooth(0.86, 0.68, y / l); if (q > 0) { c.fromArray(colors, k * 3).lerp(rock, q); c.toArray(colors, k * 3); } } }
   const heightMap = new THREE.DataTexture(Uint16Array.from(heights, v => THREE.DataUtils.toHalfFloat(v)), n, n, THREE.RedFormat, THREE.HalfFloatType); heightMap.minFilter = heightMap.magFilter = THREE.LinearFilter; heightMap.needsUpdate = true;
-  const ground = new THREE.Mesh(geometry, K.litMaterial(def.ground));
-  ground.receiveShadow = true; group.add(ground);
+  const soil = K.litMaterial(def.ground), P = 40, idx = []; for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) { const a = j * (P + 1) + i; idx.push(a, a + P + 1, a + 1, a + 1, a + P + 1, a + P + 2); } const index32 = new THREE.BufferAttribute(new Uint16Array(idx), 1);
+  for (let tz = 0; tz < CELLS / P; tz++) for (let tx = 0; tx < CELLS / P; tx++) { const g = new THREE.BufferGeometry(), a = new Float32Array((P + 1) ** 2 * 3), N = new Float32Array(a.length), Q = new Float32Array(a.length); let o = 0; for (let j = 0; j <= P; j++) for (let i = 0; i <= P; i++, o += 3) { const X = tx * P + i, Y = tz * P + j, k = Y * n + X; a[o] = X * cell - SIZE / 2; a[o + 1] = heights[k]; a[o + 2] = Y * cell - SIZE / 2; for (let q = 0; q < 3; q++) { N[o + q] = normals[k * 3 + q]; Q[o + q] = colors[k * 3 + q]; } } g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(Q, 3)); g.setIndex(index32); const m = new THREE.Mesh(g, soil); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); }
   const h = (x, z) => {
     const u = K.clamp((x + SIZE / 2) / cell, 0, CELLS - 0.001), v = K.clamp((z + SIZE / 2) / cell, 0, CELLS - 0.001);
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
@@ -270,16 +271,13 @@ export function buildRealm(index) {
       : heights[k + n + 1] + (heights[k + n] - heights[k + n + 1]) * (1 - a) + (heights[k + 1] - heights[k + n + 1]) * (1 - b);
   };
 
-  const taken = [];
-  const spots = (count, rMin, rMax, gap, { path = 3.5, minY = -99, keep = true } = {}) => {
-    const list = [];
-    for (let tries = 0; list.length < count && tries < count * 14; tries++) {
-      const a = rng() * TAU, r = Math.sqrt(lerp(rMin * rMin, rMax * rMax, rng())), x = Math.cos(a) * r, z = Math.sin(a) * r, y = h(x, z);
-      if (y < minY || pathDistance(x, z) < path) continue;
-      if (gap && taken.some(t => Math.hypot(t.x - x, t.z - z) < gap + t.gap)) continue;
-      const s = { x, y, z, ry: rng() * TAU, s: 0.8 + rng() * 0.5, gap };
-      if (keep) taken.push(s);
-      list.push(s);
+  // Free places for scenery. Counts are given for a small land and grow with the area; `taken` is a grid, so that a check stays cheap.
+  const taken = new Map(), cellOf = (x, z) => Math.floor(x / 9) * 4096 + Math.floor(z / 9), crowd = (x, z, gap) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of taken.get(cellOf(x + i * 9, z + j * 9)) ?? []) if (Math.hypot(t.x - x, t.z - z) < gap + t.gap) return true; return false; };
+  const spots = (count, rMin, rMax, gap, { path = 3.5, minY = -99, keep = true, grow = 0.72 } = {}) => {
+    const list = []; if (rMax > 40 && rMin < R) count = Math.round(count * (rMax * rMax - rMin * rMin) / 5184 * grow);
+    for (let tries = 0; list.length < count && tries < count * 9; tries++) {
+      const a = rng() * TAU, r = Math.sqrt(lerp(rMin * rMin, rMax * rMax, rng())), x = Math.cos(a) * r, z = Math.sin(a) * r; if (pathDistance(x, z) < path) continue; const y = h(x, z); if (y < minY) continue; if (gap && crowd(x, z, gap)) continue;
+      const s = { x, y, z, ry: rng() * TAU, s: 0.8 + rng() * 0.5, gap }; if (keep) { const k = cellOf(x, z); if (!taken.has(k)) taken.set(k, []); taken.get(k).push(s); } list.push(s);
     }
     return list;
   };
@@ -288,17 +286,20 @@ export function buildRealm(index) {
     w.y = h(w.x, w.z); Object.assign(w, makeWard()); w.group.rotation.set(Math.sin(w.x) * 0.09, w.x, Math.cos(w.z) * 0.09); w.group.position.set(w.x, w.y, w.z); group.add(w.group);
     colliders.push({ x: w.x, z: w.z, r: 1.7, top: w.y + 2.6, ward: true });
   }
-  const realm = { index, def, group, h, wards, colliders, heightMap, ground: (x, z) => { const i = Math.round((z + SIZE / 2) / cell) * n + Math.round((x + SIZE / 2) / cell); return new THREE.Color().fromArray(colors, i * 3); }, liquidY: -99, ticks: [], propModel: null };
-  def.build({ realm, group, rng, h, spots, block, colliders, pathDistance, wards });
+  const realm = { index, def, group, h, wards, colliders, heightMap, heights, colors, cells: n, sites, roads, along, pathDistance, tiles: [], ground: (x, z) => { const i = Math.round((z + SIZE / 2) / cell) * n + Math.round((x + SIZE / 2) / cell); return new THREE.Color().fromArray(colors, i * 3); }, liquidY: -99, ticks: [], propModel: null };
+  K.tiles.list = realm.tiles; def.build({ realm, group, rng, h, spots, block, colliders, pathDistance, wards });
   // The dead. Some stand at the paths, some hang, most lie.
   const [stakes, crosses, piles] = [[20, 7, 46], [15, 9, 60], [7, 10, 34], [10, 17, 40]][index], opt = { path: 2.6, minY: realm.liquidY + 0.4 };
   scatter(group, CORPSES.staked(), blocked(block, spots(stakes, 10, R - 2, 1.6, opt), 0.2, 4), { material: FLESH }); scatter(group, CORPSES.cross(), blocked(block, spots(crosses, 12, R - 2, 2, opt).map(s => ({ ...s, ry: Math.atan2(-s.x, -s.z) })), 0.25, 5), { material: FLESH }); scatter(group, CORPSES.pile(), spots(piles, 8, R, 0.6, { ...opt, path: 1.9 }), { material: FLESH, shadow: false });
   // Loose objects: spells push them, pull them and set them off.
   realm.propModel = SAC;
-  realm.props = spots(14, 14, R - 8, 2, { path: 2, minY: realm.liquidY + 0.3 }).map(s => {
+  K.tiles.list = null; realm.props = spots(9, 14, R - 8, 2, { path: 2, minY: realm.liquidY + 0.3 }).map(s => {
     const mesh = meshes(realm.propModel, { material: FLESH }); group.add(mesh);
     return { mesh, p: new THREE.Vector3(s.x, s.y + 0.9, s.z), v: new THREE.Vector3(), home: s, spin: new THREE.Vector3(), fuse: 0, dead: 0 };
   });
+  // Solid things in a grid, so that a question about one point looks at a few of them only.
+  const solid = new Map(), NONE = [], key = (x, z) => Math.floor(x / 10) * 4096 + Math.floor(z / 10); realm.solid = o => { const a = (o.box ? o.hx : o.r) + 2.6, b = (o.box ? o.hz : o.r) + 2.6; for (let i = Math.floor((o.x - a) / 10); i <= Math.floor((o.x + a) / 10); i++) for (let j = Math.floor((o.z - b) / 10); j <= Math.floor((o.z + b) / 10); j++) { const k = i * 4096 + j; if (!solid.has(k)) solid.set(k, []); solid.get(k).push(o); } }; colliders.forEach(realm.solid); realm.near = (x, z) => solid.get(key(x, z)) ?? NONE;
+  let look = 0; const far = def.fog[2] * 1.12; realm.cull = (dt, eye) => { look -= dt; if (look > 0) return; look = 0.16; for (const t of realm.tiles) { const d = Math.hypot(t.x - eye.x, t.z - eye.z) - t.r, on = d < far * t.reach, high = !t.coarse || d < t.near; for (const m of t.high) m.visible = on && high; if (t.coarse) for (const m of t.coarse) m.visible = on && !high; } for (const o of realm.props) if (!o.dead) o.mesh.visible = Math.hypot(o.p.x - eye.x, o.p.z - eye.z) < 90; for (const w of wards) w.group.visible = Math.hypot(w.x - eye.x, w.z - eye.z) < far + 40; };
   realm.tick = dt => {
     for (const f of realm.ticks) f(dt);
     for (const w of wards) {
@@ -311,7 +312,7 @@ const hurt = 1 - w.hp / 130, t = time.value * (1.1 + hurt * 1.6), beat = Math.ex
 
 // ---------------------------------------------------------------- 1. elven forest
 function buildForest({ realm, group, rng, h, spots, block, colliders }) {
-  realm.liquidY = -1.35; group.add(liquid('blood', -1.35, 260, realm.heightMap));
+  realm.liquidY = -1.35; group.add(liquid('blood', -1.35, undefined, realm.heightMap));
   const tree = (seed, tall, leaf, leafTop, dense = 1) => {
     const parts = [], tw = v => { const k = v.y / tall + 0.5; v.x += Math.sin(k * 3 + seed) * 0.7; v.z += Math.cos(k * 2.4 + seed) * 0.6; const a = Math.atan2(v.z, v.x), f = 1 + Math.max(0, 0.18 - k) * 7 * (0.75 + 0.35 * Math.cos(a * 5 + seed)); v.x *= f; v.z *= f; };
     parts.push(part(bend(new THREE.CylinderGeometry(0.26, 0.8, tall, 14, 12), tw), '#2e2622', [0, tall / 2 - 0.6, 0], [0, 0, 0], 1, { top: '#5a4c42' }));
@@ -326,30 +327,30 @@ function buildForest({ realm, group, rng, h, spots, block, colliders }) {
     }
     return bake(parts, seed);
   };
-  const near = spots(58, 15, R, 3.4), far = spots(130, R + 2, 116, 2.6, { path: 0 }); block(near, 1.05, 12);
+  const near = spots(58, 15, R, 3.4), far = spots(230, R + 2, R + 42, 2.6, { path: 0 }); block(near, 1.05, 12);
   const kinds = [[1, 13, '#161e14', '#4e5a34'], [2, 16, '#1a1c16', '#5a5c3e'], [3, 12, '#3e0c0c', '#a83224']], kind = i => (_, k) => (k % 6 === 5 ? 2 : k % 2) === i;
   kinds.forEach(([seed, tall, low, high], i) => {
-    scatter(group, tree(seed, tall, low, high), near.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.05 })), { material: K.BARK });
-    scatter(group, tree(seed, tall, low, high, 0.55), far.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.45 })), { material: K.BARK, shadow: false });
+    const coarse = tree(seed, tall, low, high, 0.5); scatter(group, tree(seed, tall, low, high), near.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.05 })), { material: K.BARK, low: coarse, near: 30 });
+    scatter(group, coarse, far.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.45 })), { material: K.BARK, shadow: false });
   });
 
   // The hanged. She made the trees hold them gently.
-  const held = near.flatMap((s, i) => [0, 1, 2].slice(0, 1 + i % 2).map(k => { const a = i * 1.7 + k * 2.2, q = 1.9 + (k % 2) * 0.7, x = s.x + Math.cos(a) * q, z = s.z + Math.sin(a) * q; return { x, z, y: h(x, z) + 3.4 + ((i * 3 + k) % 5) * 0.55, ry: a, s: 0.95 + (i % 4) * 0.06 }; })); scatter(group, CORPSES.hanged(), held, { material: K.litMaterial({ surface: () => detail.bark, scale: 0.6, gloss: 0.5, sway: 0.03, key: 'hanged' }) });
+  const held = near.flatMap((s, i) => [0, 1, 2].slice(0, i % 3 ? 1 : 0).map(k => { const a = i * 1.7 + k * 2.2, q = 1.9 + (k % 2) * 0.7, x = s.x + Math.cos(a) * q, z = s.z + Math.sin(a) * q; return { x, z, y: h(x, z) + 3.4 + ((i * 3 + k) % 5) * 0.55, ry: a, s: 0.95 + (i % 4) * 0.06 }; })); scatter(group, CORPSES.hanged(), held, { material: K.litMaterial({ surface: () => detail.bark, scale: 0.6, gloss: 0.5, sway: 0.03, key: 'hanged' }) });
 
   // Gates of bone over the paths.
   const arch = bake([
     ...[-1, 1].flatMap(s => [part(cyl(0.34, 0.55, 6, 8), '#8a7c64', [s * 3.4, 3, 0], [0, 0, 0], 1, { top: '#cfc0a0' }), part(cyl(0.8, 0.95, 0.6, 8), '#3a302a', [s * 3.4, 0.2, 0]), part(tor(3.6, 0.24, 6, 12, 1.15), '#a89878', [s * -0.18, 5.9, 0], [0, s < 0 ? Math.PI : 0, 0]), part(cone(0.3, 1.8, 5), '#b8a888', [s * 3.8, 7, 0], [0, 0, s * -0.5]), part(ico(0.24, 0), '#ff3a14', [s * 2.5, 4.6, 0], [0, 0, 0], [1, 1.5, 1], { glow: 1.8 })]),
     part(cone(0.35, 2.2, 5), '#cfc0a0', [0, 10, 0]), part(ico(0.38, 0), '#ff2a14', [0, 8.2, 0], [0, 0, 0], [1, 1.6, 1], { glow: 1.8 }),
   ], 8);
-  const arches = realm.wards.flatMap(w => [0.33, 0.72].map(t => ({ x: w.x * t - Math.sin(t * 9) * 1.5, z: w.z * t, y: h(w.x * t, w.z * t) - 0.1, ry: Math.atan2(w.x, w.z) })));
+  const arches = realm.along(46, 20).map(a => ({ ...a, y: h(a.x, a.z) - 0.1 }));
   scatter(group, arch, arches, { material: K.BARK });
   for (const a of arches) for (const s of [-1, 1]) colliders.push({ x: a.x + Math.cos(a.ry) * 3.4 * s, z: a.z - Math.sin(a.ry) * 3.4 * s, r: 0.6, top: a.y + 7 });
 
 // Hands of those who were buried in a hurry.
   const reaching = (bend, spread) => bake([sculpt([[[0, -0.3, 0], [bend * 0.3, 0.75, 0], 0.13, 0.085], [[bend * 0.3, 0.75, 0], [bend * 0.42, 1, 0.04], 0.1, 0.12], ...[-1.5, -0.5, 0.5, 1.5].flatMap((k, n) => { const a = [bend * 0.42 + k * 0.065, 1.06, 0.05], b = [bend * 0.42 + k * 0.1 * spread, 1.3 - Math.abs(k) * 0.03, 0.1 + (n % 2) * 0.06], c = [b[0] + k * 0.02, b[1] + 0.1, b[2] + 0.17]; return [[a, b, 0.042, 0.034], [b, c, 0.034, 0.018]]; }), [[bend * 0.42 - 0.1, 0.95, 0.05], [bend * 0.42 - 0.26, 1.12, 0.16], 0.045, 0.024]], '#4a3e34', '#94806a', { blend: 0.06, step: 0.068, mirror: false }), part(cyl(0.34, 0.5, 0.16, 9), '#2a2018', [0, 0.02, 0])], 3);
-  const graves = spots(70, 9, R - 4, 0, { path: 2.2, minY: -1.2, keep: false });
+  const graves = spots(52, 9, R - 4, 0, { path: 2.2, minY: -1.2, keep: false });
   [[0.3, 1.2], [-0.5, 1.7], [0.8, 0.9]].forEach((o, i) => scatter(group, reaching(...o), graves.filter((_, k) => k % 3 === i).map(s => ({ ...s, s: s.s * (0.8 + rng() * 0.55) })), { material: FLESH, shadow: false }));
-  grass(realm, group, spots(21000, 3, R + 6, 0, { path: 1.3, minY: -1.0, keep: false }), rng);
+  grass(realm, group, spots(19000, 3, R + 4, 0, { path: 1.3, minY: -1.0, keep: false }), rng);
   flowers(realm, group, spots(380, 5, R, 0, { path: 1.6, minY: -0.8, keep: false }), ['#7a0c10', '#4a0a0e', '#b8a888', '#8a1a14']);
   scatter(group, bake([part(lumpy(ico(1, 1), 0.35), '#3a3834', [0, 0.2, 0], [0, 0, 0], [1.2, 0.8, 1], { top: '#6a665a' })]), blocked(block, spots(26, 12, R, 1.6), 1.1, 0.9));
 
@@ -357,7 +358,7 @@ function buildForest({ realm, group, rng, h, spots, block, colliders }) {
   const world = [part(bend(new THREE.CylinderGeometry(9, 17, 110, 14, 12), v => { const a = Math.atan2(v.z, v.x), f = 1 + Math.sin(a * 5 + v.y * 0.06) * 0.14 + Math.max(0, -v.y - 25) * 0.014; v.x *= f; v.z *= f; }), '#2a2622', [0, 50, 0], [0, 0, 0], 1, { top: '#4a443c' })];
   for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 10 + (i % 5) * 9; world.push(leaves([Math.cos(a) * r, 100 + (i % 6) * 7, Math.sin(a) * r], 18, 60, '#141a14', '#3e4430', i + 90, 0.6)); }
   for (let i = 0; i < 90; i++) { const a = i * 0.61, y = 14 + i * 0.75; world.push(part(box(0.8, 1.5, 0.8), i % 4 ? '#8a2410' : '#c01810', [Math.cos(a) * (15.6 - y * 0.05), y, Math.sin(a) * (15.6 - y * 0.05)], [0, -a, 0], 1, { glow: 1.3 })); }
-  const giant = meshes(bake(world, 9), { shadow: false, material: K.BARK }); giant.position.set(-58, 0, -128); group.add(giant);
+  const giant = meshes(bake(world, 9), { shadow: false, material: K.BARK }); giant.position.set(-112, -6, -246); giant.scale.setScalar(1.5); group.add(giant);
 
   group.add(motes({ count: 150, color: '#d8b04a', size: 0.2, wander: 2.4, blink: 1, vel: [0.2, 0.05, 0.1] }), motes({ count: 240, color: '#8a8a78', size: 0.13, wander: 1, blink: 0.5, vel: [0.1, 0.35, 0] }));
 }
@@ -369,19 +370,19 @@ function grass(realm, group, list, rng) {
   const normal = tuft.solid.attributes.normal; for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, 1, 0);   // blades take their light from the sky, not from their thin faces
   const tiles = new Map(), T = 16;
   for (const s of list) { const k = `${Math.floor(s.x / T)},${Math.floor(s.z / T)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push({ ...s, y: s.y - 0.03, s: 0.7 + rng() * 0.75, color: realm.ground(s.x, s.z).multiplyScalar(1.12 + rng() * 0.2) }); }
-  const all = [...tiles.values()].map(spots => scatter(group, tuft, spots, { material: K.GRASS, shadow: false })[0]);
-  realm.ticks.push(() => { const p = K.world.uPlayer.value; for (const m of all) { const c = m.boundingSphere.center; m.visible = Math.hypot(c.x - p.x, c.z - p.z) < 50 + T * 0.75; } });
+  const all = [...tiles.values()].map(spots => ({ spots, mesh: null, x: spots.reduce((a, s) => a + s.x, 0) / spots.length, z: spots.reduce((a, s) => a + s.z, 0) / spots.length }));   // a tile is built when the player first comes near
+  let wait = 0; realm.ticks.push(dt => { if ((wait -= dt) > 0) return; wait = 0.1; const p = K.world.uPlayer.value; let made = 0; for (const t of all) { const d = Math.hypot(t.x - p.x, t.z - p.z), on = d < 50 + T * 0.75; if (!t.mesh && d < 74 && (made++ < 3 || on)) { const keep = K.tiles.list; K.tiles.list = null; t.mesh = scatter(group, tuft, t.spots, { material: K.GRASS, shadow: false })[0]; K.tiles.list = keep; } if (t.mesh) t.mesh.visible = on; } });
 }
 function flowers(realm, group, list, colors) {
   colors.forEach((c, i) => {
     const petals = [0, 1, 2, 3, 4].map(k => part(bend(new THREE.CircleGeometry(0.09, 7).rotateX(-1.35).translate(0, 0, 0.1), v => { v.y += v.z * 0.35; }), c, [0, 0.56, 0], [0, k * TAU / 5, 0], 1, { jitter: 0 })), model = bake([part(cyl(0.012, 0.018, 0.56, 4), '#3a3620', [0, 0.28, 0]), ...petals, part(ico(0.04, 1), '#1a0406', [0, 0.58, 0], [0, 0, 0], 1, { jitter: 0 })]);
-    const N = model.solid.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); scatter(group, model, list.filter((_, k) => k % colors.length === i).map(s => ({ ...s, s: s.s * 1.15 })), { material: K.GRASS, shadow: false });
+    const N = model.solid.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); scatter(group, model, list.filter((_, k) => k % colors.length === i).map(s => ({ ...s, s: s.s * 1.15 })), { material: K.GRASS, shadow: false, reach: 0.42 });
   });
 }
 
 // ---------------------------------------------------------------- 2. lava
 function buildLava({ realm, group, rng, h, spots, block }) {
-  realm.liquidY = -0.9; realm.burns = true; group.add(liquid('lava', -0.9, 260, realm.heightMap));
+  realm.liquidY = -0.9; realm.burns = true; group.add(liquid('lava', -0.9, undefined, realm.heightMap));
   const columns = seed => { const r = K.seeded(seed); return bake(Array.from({ length: 11 }, (_, i) => { const a = i * 2.4, d = Math.sqrt(i) * 0.78, t = 2 + r() * 6 * (1 - i / 14); return part(cyl(0.66, 0.7, t + 2, 6), '#1f191d', [Math.cos(a) * d, t / 2 - 1, Math.sin(a) * d], [0, 0.3, 0], 1, { top: '#6a5553' }); }), seed); };
   const cols = blocked(block, spots(46, 14, R, 3), 2.3, 5);
   [1, 2, 3].forEach((s, i) => scatter(group, columns(s), cols.filter((_, k) => k % 3 === i), { material: K.BASALT }));
@@ -390,7 +391,7 @@ function buildLava({ realm, group, rng, h, spots, block }) {
     part(bend(new THREE.CylinderGeometry(0.1, 1.2, 7, 5, 4), v => { const k = v.y / 7 + 0.5; v.x -= k * k * 1.6; }), '#1c1519', [-1.4, 2.8, 0.7], [0, 0, 0], 1, { top: '#553634' }),
     ...[0, 1, 2, 3, 4].map(i => part(box(0.12, 1.3 - i * 0.12, 0.12), '#ff6a1a', [Math.cos(i * 1.7) * (1.8 - i * 0.24) + i * i * 0.06, 1.3 + i * 1.5, Math.sin(i * 1.7) * (1.8 - i * 0.24)], [0, 0, 0.3], 1, { glow: 3.4 })),
   ], 6);
-  const spires = spots(26, 18, R, 3), outer = spots(70, R + 3, 112, 4, { path: 0 });
+  const spires = spots(26, 18, R, 3), outer = spots(120, R + 3, R + 40, 4, { path: 0 });
   block(spires, 1.9, 11); scatter(group, spire, [...spires, ...outer.map(s => ({ ...s, s: s.s * 2.2 }))], { material: K.BASALT });
 
   // The kitchen: meat on hooks, over the paths.
@@ -399,20 +400,20 @@ function buildLava({ realm, group, rng, h, spots, block }) {
 
   // Ribs of an old dragon arch over the ground.
   const ribs = []; for (let i = 0; i < 8; i++) { const s = 1 - Math.abs(i - 3) * 0.09; for (const k of [-1, 1]) ribs.push(part(tor(5 * s, 0.32, 5, 10, 2.1), '#b8a288', [k * 0.4, 0.4, i * 2.6], [0, k < 0 ? Math.PI : 0, 0], 1, { top: '#efe0c4' })); ribs.push(part(ico(0.75, 0), '#cbb698', [0, 5.3 * s + 0.2, i * 2.6])); }
-  const w0 = realm.wards[0], bones = meshes(bake(ribs, 3)); bones.position.set(w0.x * 0.42, h(w0.x * 0.42, w0.z * 0.42), w0.z * 0.42); bones.rotation.y = Math.atan2(w0.x, w0.z); group.add(bones);
+  const ribcage = bake(ribs, 3); for (const a of realm.along(120, 34).slice(0, 6)) { const bones = meshes(ribcage); bones.position.set(a.x, h(a.x, a.z) - 0.4, a.z); bones.rotation.y = a.ry; group.add(bones); }
 
   // The volcano.
   const v = [part(bend(new THREE.CylinderGeometry(13, 78, 88, 26, 9, true), p => { const n = noise2(p.x * 0.09 + 3, p.z * 0.09 + p.y * 0.03) - 0.5; p.x *= 1 + n * 0.3; p.z *= 1 + n * 0.3; }), '#2c1a1c', [0, 34, 0], [0, 0, 0], 1, { top: '#6b3a32' }), part(cyl(12, 12, 2, 20), '#ff7a22', [0, 72, 0], [0, 0, 0], 1, { glow: 4 })];
   for (let i = 0; i < 7; i++) { const a = 0.2 + i * 0.42; for (let k = 0; k < 9; k++) { const y = 74 - k * 7.4, r = 14 + k * 5.6, aa = a + Math.sin(k * 1.3 + i) * 0.07; v.push(part(ico(1.6 - k * 0.1, 0), '#ff5a14', [Math.cos(aa) * r, y, Math.sin(aa) * r], [0, -aa, 0.93], [1.1, 3.2, 1.6], { glow: 2.6 })); } }
-  const volcano = meshes(bake(v, 2), { shadow: false, material: K.litMaterial({ surface: () => detail.basalt, scale: 0.02, bump: 1.4, grain: 0.9 }) }); volcano.position.set(62, -2, -165); group.add(volcano);
+  const volcano = meshes(bake(v, 2), { shadow: false, material: K.litMaterial({ surface: () => detail.basalt, scale: 0.02, bump: 1.4, grain: 0.9 }) }); volcano.position.set(96, -6, -300); volcano.scale.setScalar(1.5); group.add(volcano);
   let puff = 0; const ember = new THREE.Color('#ff7a26').multiplyScalar(2), smoke = new THREE.Color('#2a1216');
   realm.ticks.push(dt => {
     puff -= dt; if (puff > 0 || !realm.fx) return; puff = 0.09;
-    realm.fx.glow.add(62 + K.rand(-8, 8), 74, -165 + K.rand(-8, 8), K.rand(-9, 9), K.rand(18, 40), K.rand(-9, 9), ember, K.rand(2, 5), 3, { gravity: 16, drag: 0.1 });
-    if (Math.random() < 0.25) realm.fx.dust.add(62, 78, -165, K.rand(2, 7), K.rand(8, 13), 0, smoke, 24, 7, { grow: 1.6, drag: 0.1, alpha: 0.55 });
+    realm.fx.glow.add(96 + K.rand(-12, 12), 106, -300 + K.rand(-12, 12), K.rand(-9, 9), K.rand(18, 40), K.rand(-9, 9), ember, K.rand(2, 5), 3, { gravity: 16, drag: 0.1 });
+    if (Math.random() < 0.25) realm.fx.dust.add(96, 110, -300, K.rand(2, 7), K.rand(8, 13), 0, smoke, 24, 7, { grow: 1.6, drag: 0.1, alpha: 0.55 });
   });
   const d = dragon('#3a1218', '#a8431f', '#ffc23a', '#7a2018'); group.add(d); realm.ticks.push(d.userData.tick);
-  scatter(group, bake([part(lumpy(ico(1, 1), 0.4), '#241b1f', [0, 0.2, 0], [0, 0, 0], [1.2, 0.8, 1], { top: '#6e5450' })]), spots(170, 9, R + 20, 0, { path: 2, keep: false }).map(s => ({ ...s, s: s.s * (0.25 + rng() * 0.6) })), { material: K.BASALT });
+  scatter(group, bake([part(lumpy(ico(1, 1), 0.4), '#241b1f', [0, 0.2, 0], [0, 0, 0], [1.2, 0.8, 1], { top: '#6e5450' })]), spots(150, 9, R + 14, 0, { path: 2, keep: false }).map(s => ({ ...s, s: s.s * (0.25 + rng() * 0.6) })), { material: K.BASALT });
   const crystal = bake([0, 1, 2, 3].map(i => part(cone(0.24 - i * 0.03, 1.8 - i * 0.3, 5), '#5a1408', [Math.cos(i * 1.8) * 0.35 * i, 0.7, Math.sin(i * 1.8) * 0.35 * i], [Math.sin(i * 1.8) * 0.4, 0, -Math.cos(i * 1.8) * 0.4], 1, { glow: 0.5, top: '#c84a1a' })));
   scatter(group, crystal, spots(55, 9, R, 0, { path: 2, minY: -0.5, keep: false }));
   group.add(motes({ count: 420, color: '#ff7a2a', size: 0.24, wander: 1.2, blink: 0.6, vel: [0.7, 1.9, 0.2] }), motes({ count: 160, color: '#7a5048', size: 0.4, wander: 1, vel: [1, -0.5, 0.4] }));
@@ -429,24 +430,24 @@ function buildCity({ realm, group, rng, colliders, pathDistance }) {
   });
   const tower = tint => bake([part(box(1, 1, 1), tint, [0, 0.5, 0]), part(box(0.7, 0.12, 0.7), tint, [0, 1.05, 0]), part(box(0.05, 0.25, 0.05), '#777799', [0.2, 1.2, 0.1])]);
   const near = [], far = [], signs = [];
-  for (let gx = -6; gx <= 6; gx++) for (let gz = -6; gz <= 6; gz++) {
+  const G = Math.ceil(R / 12); for (let gx = -G; gx <= G; gx++) for (let gz = -G; gz <= G; gz++) {
     const x = gx * 12 + 6, z = gz * 12 + 6, d = Math.hypot(x, z);
     if (d > R - 5 || pathDistance(x, z) < 6.5 || rng() < 0.36) continue;
-    const s = 6.2 + rng() * 2.6, t = 8 + rng() * 10 + (d > 45 ? rng() * 22 : 0);
+    const s = 6.2 + rng() * 2.6, t = 8 + rng() * 10 + (rng() < 0.3 ? rng() * 30 : 0);
     near.push({ x, y: 0, z, s, sy: t }); colliders.push({ x, z, hx: s / 2, hz: s / 2, r: s * 0.75, top: t, box: true });
     const side = Math.abs(x) > Math.abs(z); signs.push({ x: x - (side ? Math.sign(x) * (s / 2 + 0.35) : 0), z: z - (side ? 0 : Math.sign(z) * (s / 2 + 0.35)), y: Math.min(t - 3.5, 7), ry: side ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : (z > 0 ? Math.PI : 0) });
   }
-  for (let i = 0; i < 230; i++) { const a = rng() * TAU, r = R + 14 + rng() * 105, s = 10 + rng() * 13; far.push({ x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r, s, sy: 18 + rng() * 40 + Math.max(0, r - 100) * rng() * 1.7 }); }
-  scatter(group, tower('#2c262a'), near, { material: facade }); scatter(group, tower('#1e1a1e'), far, { material: facade, shadow: false });
+  for (let i = 0; i < 260; i++) { const a = rng() * TAU, r = R + 14 + rng() * 110, s = 10 + rng() * 13; far.push({ x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r, s, sy: 18 + rng() * 40 + Math.max(0, r - 218) * rng() * 1.7 }); }
+  scatter(group, tower('#2c262a'), near, { material: facade, reach: 1.7 }); scatter(group, tower('#1e1a1e'), far, { material: facade, shadow: false, whole: true });
   const colors = ['#ff1a24', '#d8c8b0', '#ff5a1a', '#a01014', '#e8e0d0'], textures = colors.map((c, i) => runeTexture(c, i + 3));
-  signs.forEach((s, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 5.4), new THREE.MeshBasicMaterial({ map: textures[i % 5], side: THREE.DoubleSide })); m.material.color.setScalar(2); m.position.set(s.x, s.y, s.z); m.rotation.y = s.ry; group.add(m); });
+  const pane = new THREE.PlaneGeometry(1.8, 5.4); textures.forEach((map, k) => { const m = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }); m.color.setScalar(2); scatter(group, { solid: pane }, signs.filter((_, i) => i % 5 === k).map(s => ({ ...s, s: 1 })), { material: m, shadow: false, receive: false }); });
 
   // Bodies on cables between the towers, still wired in.
   const wired = bake([...CORPSE_PARTS(), ...[-1, 0, 1].map(k => part(cyl(0.025, 0.025, 14, 5), '#0a0809', [k * 0.32, 8, -0.05], [0, 0, k * 0.05])), part(box(0.24, 0.07, 0.1), '#ff1a24', [0.02, 1.76, 0.17], [0, 0, 0], 1, { glow: 3 })], 3); scatter(group, wired, signs.flatMap((s, i) => i % 2 ? [{ x: s.x + Math.sin(s.ry) * 1.1, z: s.z + Math.cos(s.ry) * 1.1, y: 3 + (i % 5) * 0.9, ry: s.ry, s: 1.25 }] : []), { material: FLESH });
 
   // Street lamps shaped like staffs, along the paths.
   const lamp = c => bake([part(cyl(0.09, 0.16, 5, 6), '#3a3438', [0, 2.5, 0]), part(tor(0.55, 0.06, 5, 14, 4.6), c, [0, 5.4, 0], [0, 0, -0.7], 1, { glow: 2.4 }), part(ico(0.24, 1), '#ffffff', [0, 5.4, 0], [0, 0, 0], 1, { glow: 2.2 }), part(cyl(0.35, 0.45, 0.35, 6), '#383456', [0, 0.17, 0])]);
-  const lamps = realm.wards.flatMap(w => [0.24, 0.42, 0.6, 0.78].map((t, i) => { const a = Math.atan2(w.x, w.z), s = i % 2 ? 3.4 : -3.4; return { x: w.x * t + Math.cos(a) * s, y: 0, z: w.z * t - Math.sin(a) * s, ry: a }; }));
+  const lamps = realm.along(17, 10).map((a, i) => { const s = i % 2 ? 3.4 : -3.4; return { x: a.x + Math.cos(a.ry) * s, y: 0, z: a.z - Math.sin(a.ry) * s, ry: a.ry }; });
   lamps.forEach(l => colliders.push({ x: l.x, z: l.z, r: 0.3, top: 5 }));
   scatter(group, lamp('#ff1a24'), lamps.filter((_, i) => i % 2), { material: K.METAL }); scatter(group, lamp('#b8a890'), lamps.filter((_, i) => i % 2 === 0), { material: K.METAL });
 
@@ -458,13 +459,13 @@ function buildCity({ realm, group, rng, colliders, pathDistance }) {
       ${OUTPUT}
       }`,
   });
-  realm.hologramAt = new THREE.Vector3(-26, 13, -98);
-  const n = 90, cars = new THREE.InstancedMesh(bake([part(box(0.9, 0.35, 2.6), '#ffffff', [0, 0, 0], [0, 0, 0], 1, { glow: 0.35 }), part(box(0.8, 0.12, 0.15), '#ffffff', [0, 0, 1.35], [0, 0, 0], 1, { glow: 5 }), part(box(0.8, 0.12, 0.15), '#ff2030', [0, 0, -1.35], [0, 0, 0], 1, { glow: 5 })]).glow, K.GLOW, n);
+  realm.hologramAt = new THREE.Vector3(-60, 13, -236);
+  const n = 130, cars = new THREE.InstancedMesh(bake([part(box(0.9, 0.35, 2.6), '#ffffff', [0, 0, 0], [0, 0, 0], 1, { glow: 0.35 }), part(box(0.8, 0.12, 0.15), '#ffffff', [0, 0, 1.35], [0, 0, 0], 1, { glow: 5 }), part(box(0.8, 0.12, 0.15), '#ff2030', [0, 0, -1.35], [0, 0, 0], 1, { glow: 5 })]).glow, K.GLOW, n);
   cars.frustumCulled = false; group.add(cars);
-  const fleet = Array.from({ length: n }, (_, i) => { cars.setColorAt(i, new THREE.Color(colors[i % 5]).lerp(new THREE.Color('#fff'), 0.4)); const s = rng() < 0.5 ? 1 : -1; return { lane: (Math.floor(rng() * 9) - 4) * 24 + s * 1.5, y: 22 + Math.floor(rng() * 5) * 7, t: rng() * 300, v: (13 + rng() * 12) * s, x: rng() < 0.5 }; });
+  const fleet = Array.from({ length: n }, (_, i) => { cars.setColorAt(i, new THREE.Color(colors[i % 5]).lerp(new THREE.Color('#fff'), 0.4)); const s = rng() < 0.5 ? 1 : -1; return { lane: (Math.floor(rng() * 15) - 7) * 24 + s * 1.5, y: 22 + Math.floor(rng() * 5) * 7, t: rng() * 460, v: (13 + rng() * 12) * s, x: rng() < 0.5 }; });
   const o = new THREE.Object3D();
   realm.ticks.push(dt => {
-    fleet.forEach((c, i) => { c.t += c.v * dt; const u = ((c.t % 300) + 300) % 300 - 150; o.position.set(c.x ? u : c.lane, c.y, c.x ? c.lane : u); o.rotation.y = (c.x ? Math.PI / 2 : 0) + (c.v < 0 ? Math.PI : 0); o.updateMatrix(); cars.setMatrixAt(i, o.matrix); });
+    fleet.forEach((c, i) => { c.t += c.v * dt; const u = ((c.t % 460) + 460) % 460 - 230; o.position.set(c.x ? u : c.lane, c.y, c.x ? c.lane : u); o.rotation.y = (c.x ? Math.PI / 2 : 0) + (c.v < 0 ? Math.PI : 0); o.updateMatrix(); cars.setMatrixAt(i, o.matrix); });
     cars.instanceMatrix.needsUpdate = true;
   });
   group.add(motes({ count: 900, color: '#b06a6a', size: 0.1, vel: [1.5, -30, 0.6], rain: 0.9 }), motes({ count: 110, color: '#ff3a2a', size: 0.2, wander: 2, blink: 0.8, vel: [0, 0.5, 0] }));
@@ -472,7 +473,7 @@ function buildCity({ realm, group, rng, colliders, pathDistance }) {
 
 // ---------------------------------------------------------------- 4. sky isles
 function buildSky({ realm, group, rng, h, spots, block, colliders }) {
-  group.add(liquid('cloud', -26, 1400));
+  group.add(liquid('cloud', -30, 1700));
   const marble = '#8a7c74', bright = '#c0b0a2', gold = '#7a5a24';
   const column = (tall, broken) => bake([
     part(box(2, 0.5, 2), marble, [0, 0.1, 0]), part(cyl(0.78, 0.86, 0.35, 12), gold, [0, 0.5, 0]),
@@ -483,7 +484,7 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
   scatter(group, column(7, false), cs.filter((_, i) => i % 3), { material: K.MARBLE }); scatter(group, column(3.4, true), cs.filter((_, i) => i % 3 === 0), { material: K.MARBLE });
 
   const ring = []; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.35; ring.push({ x: Math.cos(a) * 14, z: Math.sin(a) * 14, y: h(Math.cos(a) * 14, Math.sin(a) * 14) - 0.2, ry: -a, s: 1 }); }
-  const open = ring.filter(p => realm.wards.every(w => { const t = K.clamp((p.x * w.x + p.z * w.z) / (w.x ** 2 + w.z ** 2), 0, 1); return Math.hypot(p.x - w.x * t, p.z - w.z * t) > 3; }));
+  const open = ring.filter(p => realm.roads.every(o => o.pts.every(q => Math.hypot(p.x - q[0], p.z - q[1]) > 3)));
   scatter(group, column(9, false), open, { material: K.MARBLE }); block(open, 0.95, 9);
 
   const blossom = (low, high) => bake([
@@ -492,8 +493,8 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
   ], 4);
   const trees = blocked(block, spots(34, 15, R - 3, 2.8), 0.65, 6);
   scatter(group, blossom('#3a0a0e', '#a02a24'), trees.filter((_, i) => i % 2), { material: K.BARK }); scatter(group, blossom('#2a2018', '#6a5a3a'), trees.filter((_, i) => i % 2 === 0), { material: K.BARK });
-  grass(realm, group, spots(17000, 3, R - 1, 0, { path: 1.9, keep: false }), rng);
-  flowers(realm, group, spots(800, 5, R - 2, 0, { path: 2, keep: false }), ['#8a1014', '#5a0a10', '#b8a888', '#a83a1a']);
+  grass(realm, group, spots(15000, 3, R - 1, 0, { path: 1.9, keep: false }), rng);
+  flowers(realm, group, spots(520, 5, R - 2, 0, { path: 2, keep: false }), ['#8a1014', '#5a0a10', '#b8a888', '#a83a1a']);
 
   // Neighbouring islands, some with temples.
   const island = temple => bake([
@@ -501,11 +502,11 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
     ...(temple ? [part(cyl(5.4, 5.8, 0.9, 12), marble, [0, 1.3, 0]), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => part(cyl(0.36, 0.42, 5, 8), bright, [Math.cos(i * TAU / 8) * 4.4, 4, Math.sin(i * TAU / 8) * 4.4])), part(cyl(5.2, 5.2, 0.7, 12), marble, [0, 6.8, 0]), part(new THREE.SphereGeometry(4.6, 14, 6, 0, TAU, 0, 1.57), gold, [0, 7.1, 0], [0, 0, 0], 1, { top: '#a8842a' }), part(cone(0.3, 2.6, 6), gold, [0, 12.8, 0])]
       : [0, 1, 2, 3, 4].map(i => leaves([Math.cos(i * 2.4) * 4.4, 3.6 + (i % 2), Math.sin(i * 2.4) * 4.4], 2.4, 22, '#3a0a0e', '#8a2a24', i + 60))),
   ], temple ? 1 : 2);
-  const isles = Array.from({ length: 22 }, (_, i) => { const a = i * 2.4 + 0.3, r = 112 + rng() * 120; return { x: Math.cos(a) * r, y: -14 + rng() * 58, z: Math.sin(a) * r, ry: rng() * TAU, s: 1 + rng() * 1.5 }; });
-  isles[0] = { x: 34, y: 8, z: -128, ry: 0, s: 2.5 };
+  const isles = Array.from({ length: 22 }, (_, i) => { const a = i * 2.4 + 0.3, r = R + 44 + rng() * 130; return { x: Math.cos(a) * r, y: -14 + rng() * 58, z: Math.sin(a) * r, ry: rng() * TAU, s: 1 + rng() * 1.5 }; });
+  isles[0] = { x: 60, y: 14, z: -262, ry: 0, s: 2.5 };
   scatter(group, island(true), isles.filter((_, i) => i % 2 === 0), { shadow: false }); scatter(group, island(false), isles.filter((_, i) => i % 2), { shadow: false });
   const puff = K.puff, drift = new THREE.Group(); group.add(drift);
-  scatter(drift, { cloud: puff }, Array.from({ length: 30 }, () => { const a = rng() * TAU, r = 105 + rng() * 170; return { x: Math.cos(a) * r, y: -20 + rng() * 60, z: Math.sin(a) * r, ry: rng() * TAU, s: 9 + rng() * 14 }; }), { material: K.CLOUD, shadow: false, receive: false });
+  scatter(drift, { cloud: puff }, Array.from({ length: 30 }, () => { const a = rng() * TAU, r = R + 30 + rng() * 190; return { x: Math.cos(a) * r, y: -20 + rng() * 60, z: Math.sin(a) * r, ry: rng() * TAU, s: 9 + rng() * 14 }; }), { material: K.CLOUD, shadow: false, receive: false });
 
   // A sky whale swims by.
   const whale = new THREE.Group();
@@ -518,11 +519,11 @@ function buildSky({ realm, group, rng, h, spots, block, colliders }) {
   const tail = new THREE.Group(); for (const s of [1, -1]) { const m = meshes(finModel, { shadow: false, material: K.PLAIN }); if (s < 0) m.rotation.z = Math.PI; m.scale.setScalar(0.75); tail.add(m); } tail.position.set(0, 1.5, -13.5); whale.add(tail);
   whale.scale.setScalar(1.5); group.add(whale);
   realm.ticks.push(() => {
-    const t = time.value, a = t * 0.05 - 1.9; whale.position.set(Math.cos(a) * 118, 30 + Math.sin(t * 0.4) * 5, Math.sin(a) * 118); whale.rotation.set(-Math.cos(t * 0.4) * 0.1, -a, 0);
+    const t = time.value, a = t * 0.05 - 1.9; whale.position.set(Math.cos(a) * 150, 40 + Math.sin(t * 0.4) * 5, Math.sin(a) * 150); whale.rotation.set(-Math.cos(t * 0.4) * 0.1, -a, 0);
     fins.forEach((f, i) => { f.rotation.z = Math.sin(t * 1.3) * 0.4 * (i ? -1 : 1); }); tail.rotation.x = Math.sin(t * 1.3 + 1) * 0.35; drift.rotation.y = t * 0.004;
   });
   const shard = bake([part(new THREE.OctahedronGeometry(1, 0), '#ff4a1a', [0, 0, 0], [0, 0, 0], [0.7, 2, 0.7], { glow: 0.6, top: '#ffb48a' })]), shards = new THREE.Group();
-  scatter(shards, shard, Array.from({ length: 26 }, () => { const a = rng() * TAU, r = 22 + rng() * 60; return { x: Math.cos(a) * r, y: 13 + rng() * 18, z: Math.sin(a) * r, s: 0.4 + rng() * 0.7, ry: rng() * 6 }; }), { shadow: false }); group.add(shards);
+  scatter(shards, shard, Array.from({ length: 60 }, () => { const a = rng() * TAU, r = 22 + rng() * 150; return { x: Math.cos(a) * r, y: 13 + rng() * 18, z: Math.sin(a) * r, s: 0.4 + rng() * 0.7, ry: rng() * 6 }; }), { shadow: false }); group.add(shards);
   realm.ticks.push(() => { shards.position.y = Math.sin(time.value * 0.6) * 0.8; shards.rotation.y = time.value * 0.015; });
   group.add(motes({ count: 260, color: '#c84a2a', size: 0.17, wander: 1.4, vel: [1.4, -0.6, 0.5] }), motes({ count: 160, color: '#ffb06a', size: 0.14, wander: 1.5, blink: 0.8, vel: [0.2, 0.3, 0] }));
 }

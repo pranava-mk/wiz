@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as K from './kit.js';
 import { ELEMENTS, POWERS, ASH, TEETH, CRACK, GRIND, MOON, THEATRE, ARM, MIRRORS, SILENCE, REVERSAL } from './orbs.js';
-import { CAST, HIT, hiss, tone } from './audio.js';
+import { CAST, HIT, sound } from './audio.js';
 const { rand, TAU, clamp, smooth } = K, V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const _a = V(), _b = V(), _dir = V(), INK = new THREE.Color('#050205'), SOIL = new THREE.Color('#4a3a32'), WHITE = new THREE.Color('#fff'), EMBER = new THREE.Color('#ff2a3c');
 
@@ -14,7 +14,7 @@ export class Spells {
   after(seconds, fn) { this.task((dt, s) => { if (s.t < seconds) return false; fn(); return true; }); }
   cast(slot, from, target) {
     const e = ELEMENTS[slot], { G } = this; if (this.cool[slot] > 0 || this.gap > 0) return false;
-    this.cool[slot] = e.cooldown; this.gap = 0.1; const o = from.clone(), at = target.clone(), dir = at.clone().sub(o).normalize();
+    this.cool[slot] = e.cooldown * 0.85 ** G.quests.boon.swift; this.gap = 0.1; const o = from.clone(), at = target.clone(), dir = at.clone().sub(o).normalize();
     CAST[e.id](); if (e.cooldown > 0.5) { G.fx.circle(_a.copy(o).addScaledVector(dir, 0.5), dir, e.tint, 1.3, 0.5); G.fx.flare(o, e.tint, 1.8, 0.16); } G.fx.light(o, e.tint, 50, 9);
     this[['ash', 'teeth', 'crack', 'grind', 'well', 'theatre', 'arm', 'mirrors', 'silence', 'well'][e.id]](o, at, dir, e); return true;
   }
@@ -30,6 +30,7 @@ export class Spells {
   }
   scenery(p, id, damage, radius) {
     const { G } = this;
+    if (damage > 0) for (const q of G.quests.breakable()) if (Math.hypot(p.x - q.x, p.z - q.z) < radius + 0.9 && Math.abs(p.y - q.y) < radius + 3) q.hit(Math.min(damage, 40));
     for (const w of G.realm.wards) if (!w.awake && Math.hypot(p.x - w.x, p.z - w.z) < radius + 1.4 && p.y > w.y - 3 && p.y < w.y + 10) G.wardHit(w, damage, POWERS[id]);
     for (const o of G.realm.props) { if (o.dead) continue; const d = o.p.distanceTo(p); if (d > radius + 1) continue; _b.copy(o.p).sub(p).setY(0).normalize(); o.v.addScaledVector(_b, 13); o.v.y += 5; o.thrown = 2; if (!o.fuse) o.fuse = id === ASH || id === MIRRORS ? 0.35 : 1.6; }
     for (const s of G.foes.shots) if (s.t > 0 && !s.ally && s.m.position.distanceTo(p) < radius) { s.t = 0; s.m.visible = false; G.fx.burst(s.m.position, POWERS[id].tint, 8, { speed: 6, size: 0.4, life: 0.4 }); }
@@ -66,10 +67,10 @@ export class Spells {
 
   // ---- a disc that opens where it lands
   grind(from, at, dir, e) {
-    const { G } = this, slot = G.rites.discs.find(d => d.free); if (!slot) return; slot.free = false; const { m } = slot, p = m.position.copy(from); m.visible = true; m.rotation.set(0, 0, 0); m.scale.setScalar(0.3); const { ribbon } = slot; ribbon.start(p, e.tint, 0.5); hiss(1.6, { from: 3200, to: 5200, type: 'bandpass', q: 7, volume: 0.13, attack: 0.1 });
+    const { G } = this, slot = G.rites.discs.find(d => d.free); if (!slot) return; slot.free = false; const { m } = slot, p = m.position.copy(from); m.visible = true; m.rotation.set(0, 0, 0); m.scale.setScalar(0.3); const { ribbon } = slot; ribbon.start(p, e.tint, 0.5); sound('scrape', 0.16, { rate: 0.6 });
     this.task((dt, s) => {
       m.userData.spin(dt); if (!s.open) { p.addScaledVector(dir, 32 * dt); ribbon.push(p); m.scale.setScalar(K.damp(m.scale.x, 0.55, 12, dt)); const near = G.foes.list.some(f => G.foes.center(f).distanceTo(p) < f.r + 0.9) || G.realm.wards.some(w => !w.awake && Math.hypot(p.x - w.x, p.z - w.z) < 1.8 && p.y < w.y + 8); if (near || s.t > 1.7 || p.y < this.ground(p) + 0.5 || G.blocked(p.x, p.z, 0.3, p.y)) { s.open = s.t; p.y = Math.max(p.y, this.ground(p) + 1); ribbon.stop(); HIT[GRIND](); G.fx.shell(p, e.tint, 5, 0.5); G.shake(0.4); } return false; }
-      const k = (s.t - s.open) / 1.35; m.scale.setScalar(2.1 * smooth(0, 0.12, k) * smooth(0, 0.12, 1 - k) + 0.01); s.next -= dt; if (s.next <= 0) { s.next = 0.12; s.n++; for (const f of this.area(p, GRIND, 9, 4.6, { push: 0 })) { _a.copy(p).sub(G.foes.center(f)); f.v.addScaledVector(_a.setY(0).normalize(), f.boss ? 0 : 4); if (s.n % 3 === 0) G.foes.cut(f); } for (let i = 0; i < 3; i++) { const a = rand(TAU); G.rites.cut(_a.set(p.x + Math.cos(a) * rand(3), p.y + rand(-1.2, 1.4), p.z + Math.sin(a) * rand(3)), _b.set(-Math.sin(a), rand(-0.4, 0.4), Math.cos(a)), rand(3, 6.5), i ? e.tint : WHITE, { wide: 0.045 }); } hiss(0.06, { from: rand(3000, 6000), type: 'bandpass', q: 5, volume: 0.13 }); }
+      const k = (s.t - s.open) / 1.35; m.scale.setScalar(2.1 * smooth(0, 0.12, k) * smooth(0, 0.12, 1 - k) + 0.01); s.next -= dt; if (s.next <= 0) { s.next = 0.12; s.n++; for (const f of this.area(p, GRIND, 9, 4.6, { push: 0 })) { _a.copy(p).sub(G.foes.center(f)); f.v.addScaledVector(_a.setY(0).normalize(), f.boss ? 0 : 4); if (s.n % 3 === 0) G.foes.cut(f); } for (let i = 0; i < 3; i++) { const a = rand(TAU); G.rites.cut(_a.set(p.x + Math.cos(a) * rand(3), p.y + rand(-1.2, 1.4), p.z + Math.sin(a) * rand(3)), _b.set(-Math.sin(a), rand(-0.4, 0.4), Math.cos(a)), rand(3, 6.5), i ? e.tint : WHITE, { wide: 0.045 }); } if (s.n % 2) sound('scrape', 0.12, { rate: rand(0.8, 1.2), from: 0.3, fade: 0.12 }); }
       if (k >= 1) { m.visible = false; slot.free = true; return true; } return false;
     });
   }
@@ -78,7 +79,7 @@ export class Spells {
   well(from, at, dir, e) {
     const { G } = this, c = G.rites.cores.find(o => o.free); if (!c) return; c.free = false; const turn = e.id === REVERSAL, p = from.clone(); c.orb = c.orbs[turn ? 1 : 0]; c.orb.visible = true; c.orb.position.copy(p);
     this.task((dt, s) => {
-      c.orb.userData.spin(dt); if (!s.hold) { p.addScaledVector(dir, 21 * dt); c.orb.scale.setScalar(0.35); if (s.t > 2.2 || p.distanceTo(at) < 0.9 || p.y < this.ground(p) + 0.4 || G.blocked(p.x, p.z, 0.2, p.y) || G.foes.list.some(f => G.foes.center(f).distanceTo(p) < f.r + 0.6)) { s.hold = s.t; p.y = Math.max(p.y + 1.6, this.ground(p) + 3.4); tone(44, 2.8, { to: 80, volume: 0.32 }); } c.orb.position.lerp(p, 0.6); return false; }
+      c.orb.userData.spin(dt); if (!s.hold) { p.addScaledVector(dir, 21 * dt); c.orb.scale.setScalar(0.35); if (s.t > 2.2 || p.distanceTo(at) < 0.9 || p.y < this.ground(p) + 0.4 || G.blocked(p.x, p.z, 0.2, p.y) || G.foes.list.some(f => G.foes.center(f).distanceTo(p) < f.r + 0.6)) { s.hold = s.t; p.y = Math.max(p.y + 1.6, this.ground(p) + 3.4); sound('monks', 0.5, { rate: 0.7 }); sound('quake', 0.4, { rate: 0.8 }); } c.orb.position.lerp(p, 0.6); return false; }
       const k = (s.t - s.hold) / 2.5; c.orb.position.copy(p); c.orb.scale.setScalar(turn ? 0.9 * smooth(0, 0.15, k) : 0.75); if (!turn) G.rites.gather(c, p, k, s.t, G.realm.h, 1.7 - smooth(0.85, 1, k) * 0.7);
       const pull = (o, v, f) => { _a.copy(p).sub(o); const d = _a.length(); if (d > 12 || d < 0.3) return false; v.addScaledVector(_a.normalize(), f * dt * (1.3 - d / 12)); return true; };
       for (const f of G.foes.list) if (pull(G.foes.center(f), f.v, f.boss ? 14 : 90)) f.held = 0.15; for (const o of G.realm.props) if (!o.dead && pull(o.p, o.v, 80)) o.v.y += 20 * dt; for (const q of G.foes.shots) if (q.t > 0 && !q.ally) pull(q.m.position, q.v, 160);
@@ -120,7 +121,7 @@ export class Spells {
       if (speed > 0.05 || o.p.y > realm.h(o.p.x, o.p.z) + 0.95) {
         o.v.y -= realm.def.gravity * dt; if (speed > 30) o.v.multiplyScalar(30 / speed); o.p.addScaledVector(o.v, dt); G.collide(o.p, 0.8, false, o.v);
         const out = Math.hypot(o.p.x, o.p.z); if (out > K.R - 2) { o.p.x *= (K.R - 2) / out; o.p.z *= (K.R - 2) / out; o.v.x *= -0.5; o.v.z *= -0.5; }
-        const g = realm.h(o.p.x, o.p.z) + 0.8; if (o.p.y < g) { o.p.y = g; if (o.v.y < -6) hiss(0.12, { from: 300, volume: 0.12 }); o.v.y = Math.abs(o.v.y) > 2 ? -o.v.y * 0.4 : 0; const k = Math.exp(-2.2 * dt); o.v.x *= k; o.v.z *= k; }
+        const g = realm.h(o.p.x, o.p.z) + 0.8; if (o.p.y < g) { o.p.y = g; if (o.v.y < -6) sound('tread', 0.4, { rate: 0.7 }); o.v.y = Math.abs(o.v.y) > 2 ? -o.v.y * 0.4 : 0; const k = Math.exp(-2.2 * dt); o.v.x *= k; o.v.z *= k; }
         if (o.thrown > 0 && speed > 9) for (const f of G.foes.list) if (G.foes.center(f).distanceTo(o.p) < f.r + 0.9) { G.foes.damage(f, 30, WHITE, 'Slam', true); this.explode(o); break; }
       }
     }

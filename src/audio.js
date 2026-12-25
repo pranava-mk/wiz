@@ -1,114 +1,180 @@
-// All sound is synthesised. Browsers allow it only after a key press, click or tap.
-// Signal path: instruments -> effects bus or music bus -> dry + hall reverb -> tone filter -> compressor -> speakers.
-let ctx = null, sfx = null, tunes = null, veil = null, master = null, muted = false, noise = null, pink = null;
-const later = new Set();
-function build() {
-  ctx = new AudioContext({ latencyHint: 'interactive' });
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; const squeeze = ctx.createDynamicsCompressor(); squeeze.threshold.value = -16; squeeze.ratio.value = 5; squeeze.attack.value = 0.004; squeeze.release.value = 0.2;
-  veil = ctx.createBiquadFilter(); veil.type = 'lowpass'; veil.frequency.value = 20000; veil.connect(squeeze).connect(master).connect(ctx.destination);
-  const rate = ctx.sampleRate, hall = ctx.createConvolver(), ir = ctx.createBuffer(2, rate * 2.6, rate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let low = 0; for (let i = 0; i < d.length; i++) { const t = i / rate, k = Math.exp(-t * 2.5) * Math.min(1, t * 60); low += ((Math.random() * 2 - 1) - low) * Math.max(0.08, 0.75 - t * 0.35); d[i] = low * k; } }
-  hall.buffer = ir; const wet = ctx.createGain(); wet.gain.value = 0.5; hall.connect(wet).connect(veil);
-  const bus = (level, send) => { const g = ctx.createGain(), s = ctx.createGain(); g.gain.value = level; s.gain.value = send; g.connect(veil); g.connect(s).connect(hall); return g; };
-  sfx = bus(1, 0.42); tunes = bus(0.8, 0.75);
-  noise = ctx.createBuffer(1, rate * 2, rate); pink = ctx.createBuffer(1, rate * 6, rate);
-  const w = noise.getChannelData(0), p = pink.getChannelData(0); for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
-  let a = 0, b = 0, c = 0; for (let i = 0; i < p.length; i++) { const x = Math.random() * 2 - 1; a = 0.997 * a + x * 0.03; b = 0.96 * b + x * 0.1; c = 0.6 * c + x * 0.3; p[i] = (a + b + c) * 0.6; } for (let i = 0; i < 4000; i++) { const k = i / 4000; p[i] = p[i] * k + p[p.length - 4000 + i] * (1 - k); }
-}
-export function unlock() { try { if (!ctx) build(); ctx.resume(); } catch { /* no audio on this device: play silently */ } }
-export const setMuted = value => { muted = value; if (master) master.gain.setTargetAtTime(value ? 0 : 0.9, ctx.currentTime, 0.05); };
-const ready = () => !muted && ctx?.state === 'running';
-export const audioState = () => ({ state: ctx?.state ?? 'none', time: ctx?.currentTime ?? 0, voices: later.size, step });
-const keep = (node, stop) => { later.add(node); node.onended = () => { later.delete(node); node.disconnect(); }; node.stop(stop); };
+// All sound is made here, without audio files. Heavy sounds are built once, in the background, into samples; the game then plays them at many pitches.
+// Signal path: samples -> effects bus or music bus -> dry + a long, dark hall -> tone filter -> compressor -> speakers.
+const RATE = 44100, TAU = Math.PI * 2;
+let ctx = null, sfx = null, tunes = null, veil = null, master = null, muted = false, noise = null, pink = null, baked = 0;
+const later = new Set(), S = {};
+const rnd = (a, b) => a + Math.random() * (b - a), vary = (f, k = 0.06) => f * (1 + (Math.random() - 0.5) * 2 * k);
+const shape = (k = 3) => { const c = new Float32Array(1025); for (let i = 0; i < 1025; i++) c[i] = Math.tanh((i / 512 - 1) * k) / Math.tanh(k); return c; };
 
+function fillNoise(b, kind) { const p = b.getChannelData(0); let a = 0, q = 0, c = 0, d = 0; for (let i = 0; i < p.length; i++) { const x = Math.random() * 2 - 1; if (kind === 'white') p[i] = x; else if (kind === 'brown') { d = (d + x * 0.03) / 1.003; p[i] = d * 3.4; } else { a = 0.997 * a + x * 0.03; q = 0.96 * q + x * 0.1; c = 0.6 * c + x * 0.3; p[i] = (a + q + c) * 0.6; } } return b; }
+
+// ---- the sample kitchen. `o` is an offline studio; each recipe connects its parts to `out`.
+function studio(seconds) {
+  const o = new OfflineAudioContext(1, Math.ceil(seconds * RATE), RATE), out = o.createGain(); out.connect(o.destination);
+  const curve = (param, points, how = 'exp') => { points.forEach(([t, v], i) => { const x = how === 'exp' ? Math.max(1e-4, v) : v; if (!i) param.setValueAtTime(x, t); else how === 'exp' ? param.exponentialRampToValueAtTime(x, t) : param.linearRampToValueAtTime(x, t); }); };
+  const node = (n, to) => { n.connect(to ?? out); return n; }, gain = (points, to) => { const g = o.createGain(); Array.isArray(points) ? curve(g.gain, points) : (g.gain.value = points); return node(g, to); };
+  const filter = (type, f, q = 0.7, to) => { const n = o.createBiquadFilter(); n.type = type; n.Q.value = q; Array.isArray(f) ? curve(n.frequency, f) : (n.frequency.value = f); return node(n, to); };
+  const osc = (type, f, to, t0 = 0, t1 = seconds, det = 0) => { const n = o.createOscillator(); n.type = type; Array.isArray(f) ? curve(n.frequency, f) : (n.frequency.value = f); n.detune.value = det; node(n, to); n.start(t0); n.stop(t1); return n; };
+  const air = (kind, to, t0 = 0, t1 = seconds, rate = 1) => { const n = o.createBufferSource(); n.buffer = fillNoise(o.createBuffer(1, RATE * 2, RATE), kind); n.loop = true; n.playbackRate.value = rate; node(n, to); n.start(t0, Math.random()); n.stop(t1); return n; };
+  const drive = (k, to) => { const n = o.createWaveShaper(); n.curve = shape(k); n.oversample = '2x'; return node(n, to); };
+  const wobble = (param, f, depth) => { const n = o.createOscillator(), g = o.createGain(); n.frequency.value = f; g.gain.value = depth; n.connect(g).connect(param); n.start(); };
+  return { o, out, curve, gain, filter, osc, air, drive, wobble };
+}
+// A mouth: three narrow resonances.
+const MOUTH = { ah: [[640, 1], [1040, 0.55], [2450, 0.2]], oh: [[390, 1], [720, 0.42], [2300, 0.08]], oo: [[300, 1], [620, 0.22], [2100, 0.04]], ee: [[290, 1], [1900, 0.3], [2700, 0.16]] };
+const voices = (s, vowel, base, spread, count, env, breath = 0.1) => { const end = s.gain(env); const forms = MOUTH[vowel].map(([f, v]) => s.filter('bandpass', f, 7, s.gain(v * 2.4, end))), into = s.gain(1, forms[0]); for (const f of forms.slice(1)) into.connect(f); for (let i = 0; i < count; i++) { const n = s.osc('sawtooth', base, s.gain(1.1 / count, into), 0, undefined, (i / (count - 1) - 0.5) * spread); s.wobble(n.detune, rnd(3.6, 5.4), rnd(9, 24)); s.wobble(n.detune, rnd(0.1, 0.4), 12); } s.air('pink', s.gain(breath, into)); return end; };
+const RECIPES = {
+  whoosh: [0.6, s => { const g = s.gain([[0, 0.001], [0.16, 0.9], [0.55, 0.001]]); s.air('white', s.filter('bandpass', [[0, 170], [0.17, 1250], [0.55, 140]], 1.1, g)); s.air('brown', s.filter('lowpass', [[0, 90], [0.17, 420], [0.55, 60]], 0.7, s.gain([[0, 0.001], [0.18, 1.6], [0.58, 0.001]]))); }],
+  heave: [0.95, s => { const g = s.gain([[0, 0.001], [0.34, 1], [0.92, 0.001]]); s.air('white', s.filter('bandpass', [[0, 90], [0.36, 820], [0.9, 70]], 1, g)); s.osc('sawtooth', [[0, 38], [0.36, 74], [0.9, 30]], s.filter('lowpass', 260, 1, s.gain([[0, 0.001], [0.36, 0.5], [0.9, 0.001]]))); s.air('brown', s.filter('lowpass', 210, 0.7, s.gain([[0, 0.001], [0.34, 2.2], [0.92, 0.001]]))); }],
+  steel: [1.8, s => { const d = s.drive(2.4); for (const [f, v, t] of [[181, 0.5, 1.6], [263, 0.42, 1.3], [407, 0.34, 1.1], [619, 0.24, 0.8], [977, 0.15, 0.5], [1493, 0.09, 0.3]]) { s.osc('sine', f * rnd(0.99, 1.01), s.gain([[0, v], [t, 0.0002]], d)); s.osc('sine', f * 1.013, s.gain([[0, v * 0.6], [t * 0.8, 0.0002]], d)); } s.air('white', s.filter('bandpass', [[0, 2600], [0.2, 600]], 1.2, s.gain([[0, 0.7], [0.16, 0.0005]], d))); }],
+  scrape: [1.1, s => { const g = s.gain([[0, 0.001], [0.12, 0.5], [0.6, 0.35], [1.08, 0.001]]); for (const [f, q] of [[520, 26], [815, 30], [1240, 34], [1730, 30]]) s.air('white', s.filter('bandpass', [[0, f * 0.82], [1.1, f * 1.16]], q, s.gain(1.7, g))); }],
+  flesh: [0.55, s => { const d = s.drive(2); s.osc('sine', [[0, 150], [0.2, 40]], s.gain([[0, 0.9], [0.28, 0.001]], d)); s.air('white', s.filter('lowpass', [[0, 2100], [0.09, 420], [0.4, 130]], 2.4, s.gain([[0, 0.9], [0.1, 0.35], [0.42, 0.001]], d))); for (let i = 0; i < 7; i++) { const t = 0.03 + Math.random() * 0.24; s.air('white', s.filter('bandpass', [[t, rnd(500, 1300)], [t + 0.05, rnd(160, 320)]], 5, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.006, 0.9], [t + 0.055, 0.0001]], d))); } }],
+  bone: [0.5, s => { const d = s.drive(3); for (let i = 0; i < 11; i++) { const t = i * i * 0.0016 + Math.random() * 0.012, f = rnd(480, 1500); s.air('white', s.filter('bandpass', f, 6, s.gain([[0, 0.0001], [t + 0.001, 0.0001], [t + 0.003, 1.6 - i * 0.09], [t + 0.03, 0.0001]], d))); } s.osc('triangle', [[0, 210], [0.08, 62]], s.gain([[0, 0.7], [0.16, 0.001]], d)); }],
+  boom: [3.4, s => { const d = s.drive(2.6); s.osc('sine', [[0, 118], [0.12, 46], [1.6, 23]], s.gain([[0, 1], [0.25, 0.8], [2.4, 0.001]], d)); s.air('white', s.filter('lowpass', [[0, 3200], [0.05, 520], [0.9, 70]], 0.8, s.gain([[0, 1], [0.08, 0.6], [1.6, 0.001]], d))); s.air('brown', s.filter('lowpass', 95, 0.8, s.gain([[0, 0.01], [0.2, 1.7], [3.3, 0.001]]))); }],
+  quake: [3.6, s => { const d = s.drive(2), g = s.gain([[0, 0.5], [0.15, 1.5], [3.5, 0.001]], d); s.air('brown', s.filter('lowpass', [[0, 320], [3.4, 55]], 1.4, g)); for (let i = 0; i < 34; i++) { const t = Math.random() ** 1.7 * 2.7; s.air('white', s.filter('bandpass', rnd(120, 620), 3, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.005, rnd(0.4, 1.6) * (1 - t / 3)], [t + rnd(0.04, 0.16), 0.0001]], d))); } }],
+  braam: [4.6, s => { const lp = s.filter('lowpass', [[0, 150], [0.35, 1500], [1.4, 520], [4.4, 90]], 1.8, s.gain([[0, 0.001], [0.06, 0.85], [1.6, 0.6], [4.5, 0.001]])), d = s.drive(5, lp); for (const [f, v] of [[36.7, 1], [36.9, 1], [55, 0.7], [73.4, 0.6], [73.9, 0.5], [77.8, 0.42], [110, 0.26], [116.5, 0.2]]) s.osc('sawtooth', [[0, f * 0.94], [0.12, f], [4.5, f * 0.985]], s.gain(v * 0.3, d)); s.osc('sine', 36.7, s.gain([[0, 0.7], [4.4, 0.001]])); }],
+  choir: [7, s => { voices(s, 'ah', 110, 34, 11, [[0, 0.001], [1.1, 0.8], [5, 0.7], [6.95, 0.001]]); }],
+  monks: [7.4, s => { voices(s, 'oh', 73.4, 30, 9, [[0, 0.001], [0.7, 0.9], [5, 0.75], [7.3, 0.001]], 0.06); s.osc('sine', 36.7, s.gain([[0, 0.001], [1, 0.34], [7.3, 0.001]])); }],
+  chant: [1.3, s => { const v = voices(s, 'ah', 110, 44, 11, [[0, 0.001], [0.035, 1], [0.32, 0.6], [1.25, 0.001]], 0.24); void v; s.osc('sine', [[0, 120], [0.14, 50]], s.gain([[0, 0.5], [0.3, 0.001]])); }],
+  wail: [4.6, s => { const g = s.gain([[0, 0.001], [1, 0.5], [2.6, 0.42], [4.55, 0.001]]), forms = MOUTH.oo.map(([f, v]) => s.filter('bandpass', f * 1.3, 8, s.gain(v * 3, g))), into = s.gain(1, forms[0]); forms.slice(1).forEach(f => into.connect(f)); for (const det of [-14, 0, 17]) { const n = s.osc('sawtooth', [[0, 311], [1.2, 349], [2.1, 330], [4.5, 226]], s.gain(0.4, into), 0, undefined, det); s.wobble(n.detune, 5.1, 38); } s.air('pink', s.gain(0.5, into)); }],
+  whisper: [3.2, s => { for (let i = 0; i < 15; i++) { const t = i * 0.19 + rnd(0, 0.08), l = rnd(0.08, 0.2), [a, b] = [rnd(420, 900), rnd(1100, 2300)]; for (const f of [a, b]) s.air('white', s.filter('bandpass', [[0, f], [t, f], [t + l, f * rnd(0.6, 1.5)]], 6, s.gain([[0, 0.0001], [t, 0.0001], [t + l * 0.4, rnd(0.3, 0.9)], [t + l, 0.0001]]))); } }],
+  drum: [1.5, s => { const d = s.drive(2.8); s.osc('sine', [[0, 142], [0.07, 62], [0.9, 41]], s.gain([[0, 1], [0.12, 0.8], [1.2, 0.001]], d)); s.osc('sine', [[0, 230], [0.05, 97]], s.gain([[0, 0.45], [0.35, 0.001]], d)); s.air('white', s.filter('lowpass', [[0, 1900], [0.05, 320]], 0.8, s.gain([[0, 0.8], [0.09, 0.001]], d))); }],
+  anvil: [2.2, s => { const d = s.drive(3.4); for (const [f, v, t] of [[138, 0.7, 2], [211, 0.5, 1.6], [349, 0.36, 1.2], [523, 0.22, 0.8], [871, 0.14, 0.45]]) s.osc('square', f, s.filter('bandpass', f, 9, s.gain([[0, v * 2.4], [t, 0.0003]], d))); s.air('white', s.filter('bandpass', 1500, 1, s.gain([[0, 1], [0.05, 0.001]], d))); }],
+  toll: [9, s => { for (const [k, v, t] of [[0.5, 0.9, 8.8], [1, 0.8, 7.4], [1.19, 0.5, 6], [1.5, 0.28, 5], [2, 0.36, 4], [2.52, 0.2, 3], [3.36, 0.13, 2], [4.7, 0.07, 1.1]]) { s.osc('sine', 98 * k, s.gain([[0, 0.0001], [0.006, v * 0.4], [t, 0.0001]])); s.osc('sine', 98 * k * 1.0045, s.gain([[0, 0.0001], [0.006, v * 0.3], [t * 0.9, 0.0001]])); } s.air('white', s.filter('lowpass', 700, 1, s.gain([[0, 0.5], [0.09, 0.001]]))); }],
+  bow: [5.4, s => { const g = s.gain([[0, 0.001], [2.3, 0.6], [3.4, 0.5], [5.35, 0.001]]); for (const [f, v] of [[146, 1], [207, 0.8], [293, 0.8], [437, 0.55], [619, 0.4], [933, 0.2]]) s.air('white', s.filter('bandpass', [[0, f], [2.6, f * 1.03], [5.3, f * 0.955]], 60, s.gain(v * 5, g))); }],
+  growl: [1.9, s => { const amp = s.gain([[0, 0.001], [0.14, 1], [1, 0.7], [1.85, 0.001]]), d = s.drive(4, amp), chop = s.gain(0.6, d); s.wobble(chop.gain, 27, 0.4); const f1 = s.filter('bandpass', [[0, 300], [0.4, 720], [1.8, 240]], 3, s.gain(1.7, chop)), f2 = s.filter('bandpass', [[0, 900], [0.5, 1350], [1.8, 620]], 4, s.gain(0.7, chop)); for (const n of [s.osc('sawtooth', [[0, 58], [0.35, 84], [1.8, 41]], f1), s.osc('sawtooth', [[0, 61], [0.35, 89], [1.8, 43]], f1), s.air('brown', f1)]) { n.connect(f2); if (n.detune) s.wobble(n.detune, 41, 320); } }],
+  shriek: [1.5, s => { const amp = s.gain([[0, 0.001], [0.06, 1], [0.7, 0.6], [1.45, 0.001]]), d = s.drive(5, s.filter('lowpass', 2600, 0.8, amp)), f1 = s.filter('bandpass', [[0, 700], [0.3, 1150], [1.4, 480]], 2.4, s.gain(1.4, d)), f2 = s.filter('bandpass', [[0, 1500], [1.4, 1000]], 4, s.gain(0.8, d)); for (const f of [146, 155, 219]) { const n = s.osc('sawtooth', [[0, f], [0.2, f * 1.7], [1.4, f * 0.62]], f1); n.connect(f2); s.wobble(n.detune, rnd(33, 60), 420); s.wobble(n.detune, 7, 90); } s.air('white', f1).connect(f2); }],
+  fire: [2.4, s => { const g = s.gain([[0, 0.001], [0.1, 1], [2.3, 0.001]]); s.air('brown', s.filter('lowpass', [[0, 260], [0.2, 900], [2.3, 130]], 0.8, s.gain(1.7, g))); for (let i = 0; i < 30; i++) { const t = Math.random() * 2; s.air('white', s.filter('bandpass', rnd(500, 1800), 5, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.002, rnd(0.2, 1)], [t + 0.02, 0.0001]]))); } }],
+  zap: [0.9, s => { const d = s.drive(4); for (let i = 0; i < 24; i++) { const t = Math.random() ** 1.6 * 0.6; s.air('white', s.filter('bandpass', rnd(420, 2100), 2, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.002, 1.2 * (1 - t)], [t + rnd(0.01, 0.05), 0.0001]], d))); } s.osc('sawtooth', [[0, 98], [0.6, 41]], s.filter('lowpass', 900, 2, s.gain([[0, 0.8], [0.7, 0.001]], d))); }],
+  split: [2.6, s => { const d = s.drive(3); for (let i = 0; i < 26; i++) { const t = Math.random() ** 2.4 * 1.1, f = rnd(260, 1700); s.osc('triangle', [[0, f], [t, f], [t + 0.2, f * 0.7]], s.gain([[0, 0.0001], [t, 0.0001], [t + 0.002, rnd(0.1, 0.34)], [t + rnd(0.05, 0.35), 0.0001]], d)); } s.air('white', s.filter('lowpass', [[0, 4200], [0.12, 700], [1, 90]], 1, s.gain([[0, 1], [0.14, 0.5], [1.4, 0.001]], d))); s.osc('sine', [[0, 96], [0.7, 27]], s.gain([[0, 0.9], [1.6, 0.001]], d)); }],
+  suck: [1.9, s => { const g = s.gain([[0, 0.001], [1.72, 1], [1.86, 0.001]]); s.air('white', s.filter('bandpass', [[0, 80], [1.8, 1500]], 1.2, g)); s.osc('sawtooth', [[0, 27], [1.8, 98]], s.filter('lowpass', [[0, 90], [1.8, 900]], 3, s.gain([[0, 0.001], [1.74, 0.6], [1.86, 0.001]]))); s.air('brown', s.filter('lowpass', 160, 0.8, s.gain([[0, 0.001], [1.7, 2], [1.88, 0.001]]))); }],
+  heart: [1.1, s => { for (const [t, v] of [[0.01, 1], [0.27, 0.7]]) s.osc('sine', [[0, 74], [t, 74], [t + 0.16, 36]], s.gain([[0, 0.0001], [t, 0.0001], [t + 0.012, v], [t + 0.24, 0.0001]])); s.air('brown', s.filter('lowpass', 110, 1, s.gain([[0, 0.8], [0.6, 0.001]]))); }],
+  strings: [8, s => { const g = s.gain([[0, 0.001], [1.9, 0.7], [5.6, 0.62], [7.95, 0.001]]), lp = s.filter('lowpass', [[0, 260], [3.2, 760], [7.9, 240]], 0.9, g); for (const [f, v] of [[55, 1], [55.3, 1], [82.5, 0.6], [82.2, 0.6], [110.4, 0.4], [109.7, 0.4]]) { const n = s.osc('sawtooth', f, s.gain(v * 0.2, lp)); s.wobble(n.detune, rnd(4, 6), 11); } s.air('pink', s.filter('bandpass', 640, 1, s.gain(0.22, g))); }],
+  bowed: [0.75, s => { const lp = s.filter('lowpass', [[0, 1500], [0.6, 300]], 1.4, s.gain([[0, 0.001], [0.03, 0.9], [0.18, 0.5], [0.72, 0.001]])), d = s.drive(2.2, lp); for (const f of [55, 55.4, 110.3, 109.6]) s.osc('sawtooth', f, s.gain(0.24, d)); s.air('pink', s.filter('bandpass', 900, 1, s.gain([[0, 0.7], [0.1, 0.02]], lp))); }],
+  chain: [1.1, s => { for (let i = 0; i < 17; i++) { const t = Math.random() * 0.75, f = rnd(320, 1300); s.osc('square', f, s.filter('bandpass', f * 1.5, 11, s.gain([[0, 0.0001], [t, 0.0001], [t + 0.002, rnd(0.3, 1)], [t + rnd(0.03, 0.12), 0.0001]]))); } }],
+  tread: [0.32, s => { s.osc('sine', [[0, 92], [0.1, 38]], s.gain([[0, 0.8], [0.14, 0.001]])); s.air('white', s.filter('lowpass', [[0, 900], [0.25, 160]], 0.8, s.gain([[0, 0.5], [0.04, 0.24], [0.28, 0.001]]))); }],
+  breath: [2.6, s => { s.air('pink', s.filter('bandpass', [[0, 240], [1.1, 620], [2.5, 210]], 1.6, s.gain([[0, 0.001], [1, 1], [2.55, 0.001]]))); }],
+};
+async function prepare() {
+  const names = Object.keys(RECIPES); let next = 0;
+  const cook = async () => { while (next < names.length) { const n = names[next++], [seconds, make] = RECIPES[n]; try { const s = studio(seconds); make(s); const b = await s.o.startRendering(), d = b.getChannelData(0); let top = 0; for (let i = 0; i < d.length; i++) top = Math.max(top, Math.abs(d[i])); if (top > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.9 / top; S[n] = b; baked++; } catch { /* one missing sound does not stop the game */ } } };
+  await Promise.all([cook(), cook(), cook()]);
+}
+let cooking = null;
+export const warm = () => cooking ??= typeof OfflineAudioContext === 'undefined' ? null : prepare();
+
+function build() {
+  ctx = new AudioContext({ latencyHint: 'interactive' }); warm();
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.95; const squeeze = ctx.createDynamicsCompressor(); squeeze.threshold.value = -18; squeeze.ratio.value = 4.5; squeeze.attack.value = 0.006; squeeze.release.value = 0.26;
+  veil = ctx.createBiquadFilter(); veil.type = 'lowpass'; veil.frequency.value = 20000; const low = ctx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 95; low.gain.value = 3.5; const high = ctx.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 4200; high.gain.value = -6; veil.connect(low).connect(high).connect(squeeze).connect(master).connect(ctx.destination);
+  // A hall of stone, five seconds long. The far end is darker than the near end.
+  const rate = ctx.sampleRate, hall = ctx.createConvolver(), ir = ctx.createBuffer(2, rate * 5, rate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let a = 0, b = 0; for (let i = 0; i < d.length; i++) { const t = i / rate, k = Math.exp(-t * 1.15) * Math.min(1, Math.max(0, t - 0.018) * 28), open = Math.max(0.018, 0.42 * Math.exp(-t * 1.7)); a += ((Math.random() * 2 - 1) - a) * open; b += (a - b) * Math.min(1, open * 2.4); d[i] = b * k * (1 + t * 1.6); } } hall.buffer = ir; const wet = ctx.createGain(); wet.gain.value = 0.95; hall.connect(wet).connect(veil);
+  const bus = (level, send) => { const g = ctx.createGain(), s = ctx.createGain(); g.gain.value = level; s.gain.value = send; g.connect(veil); g.connect(s).connect(hall); return g; };
+  sfx = bus(1, 0.38); tunes = bus(0.75, 0.7); noise = fillNoise(ctx.createBuffer(1, rate * 2, rate), 'white'); pink = fillNoise(ctx.createBuffer(1, rate * 6, rate), 'pink'); const p = pink.getChannelData(0); for (let i = 0; i < 4000; i++) { const k = i / 4000; p[i] = p[i] * k + p[p.length - 4000 + i] * (1 - k); }
+}
+export function unlock() { try { if (!ctx) build(); if (ctx.state !== 'running') ctx.resume(); } catch { /* no audio on this device: play silently */ } }
+export const setMuted = value => { muted = value; if (master) master.gain.setTargetAtTime(value ? 0 : 0.95, ctx.currentTime, 0.05); };
+const ready = () => !muted && ctx?.state === 'running';
+export const audioState = () => ({ state: ctx?.state ?? 'none', time: ctx?.currentTime ?? 0, voices: later.size, step, baked, of: Object.keys(RECIPES).length });
+export const recipes = RECIPES, studioFor = studio;
+const keep = (node, stop) => { later.add(node); node.onended = () => { later.delete(node); node.disconnect(); }; if (stop) node.stop(stop); };
+
+// Play a sample. rate changes pitch and length together; cut is a lowpass; fade ends it early.
+export function sound(name, volume = 0.5, { rate = 1, delay = 0, at = 0, pan = 0, cut = 0, fade = 0, attack = 0, bus = sfx, from = 0 } = {}) {
+  if (!ready() || !S[name] || later.size > 72) return; const t = at || ctx.currentTime + delay, n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = S[name]; n.playbackRate.value = rate; let last = n; if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; last = last.connect(f); } last.connect(g); if (pan) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(bus ?? sfx); } else g.connect(bus ?? sfx);
+  if (attack) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(volume, t + attack); } else g.gain.setValueAtTime(volume, t); if (fade) g.gain.setTargetAtTime(0.0001, t + fade, fade * 0.25); n.start(t, from); keep(n, fade ? t + fade * 2.2 : 0);
+}
 export function tone(freq, seconds = 0.1, { type = 'sine', to = freq, volume = 0.12, attack = 0.005, delay = 0, bus = sfx, at = 0, cutoff = 0, detune = 0 } = {}) {
-  if (!ready() || later.size > 90) return;
-  const t = at || ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
-  osc.type = type; osc.detune.value = detune; osc.frequency.setValueAtTime(freq, t); if (to !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + seconds);
-  gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(volume, t + attack); gain.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(seconds, attack + 0.02));
-  if (cutoff) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.3), t + seconds); osc.connect(f).connect(gain); } else osc.connect(gain);
-  gain.connect(bus ?? sfx); osc.start(t); keep(osc, t + seconds + 0.03);
+  if (!ready() || later.size > 80) return; const t = at || ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain(); osc.type = type; osc.detune.value = detune; osc.frequency.setValueAtTime(freq, t); if (to !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + seconds);
+  gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(volume, t + attack); gain.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(seconds, attack + 0.02)); if (cutoff) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.3), t + seconds); osc.connect(f).connect(gain); } else osc.connect(gain); gain.connect(bus ?? sfx); osc.start(t); keep(osc, t + seconds + 0.03);
 }
 export function hiss(seconds = 0.2, { volume = 0.2, from = 2000, to = from, type = 'lowpass', q = 0.7, attack = 0.002, delay = 0, bus = sfx, at = 0 } = {}) {
-  if (!ready() || later.size > 90) return;
-  const t = at || ctx.currentTime + delay, src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
-  src.buffer = noise; src.loop = true; filter.type = type; filter.Q.value = q; filter.frequency.setValueAtTime(from, t); filter.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + seconds);
-  gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(volume, t + attack); gain.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(seconds, attack + 0.02));
-  src.connect(filter).connect(gain).connect(bus ?? sfx); src.start(t, Math.random()); keep(src, t + seconds + 0.03);
+  if (!ready() || later.size > 80) return; const t = at || ctx.currentTime + delay, src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain(); src.buffer = noise; src.loop = true; filter.type = type; filter.Q.value = q; filter.frequency.setValueAtTime(from, t); filter.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + seconds);
+  gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(volume, t + attack); gain.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(seconds, attack + 0.02)); src.connect(filter).connect(gain).connect(bus ?? sfx); src.start(t, Math.random()); keep(src, t + seconds + 0.03);
 }
-const vary = (f, k = 0.06) => f * (1 + (Math.random() - 0.5) * 2 * k);
-export const thump = (volume = 0.6, low = 38, seconds = 0.35) => { tone(vary(150), seconds, { to: low, volume }); hiss(0.05, { from: 2400, to: 300, volume: volume * 0.45 }); };
-export const chord = (notes, gap = 0.08, volume = 0.1) => notes.forEach((f, i) => { tone(f, 1.3, { type: 'triangle', volume, attack: 0.01, delay: i * gap }); tone(f * 2.001, 0.9, { volume: volume * 0.45, attack: 0.005, delay: i * gap }); tone(f * 3.99, 0.3, { volume: volume * 0.16, delay: i * gap }); });
-export const riser = (seconds, volume = 0.22) => { hiss(seconds, { from: 250, to: 7000, type: 'bandpass', q: 1.4, volume, attack: seconds * 0.85 }); tone(90, seconds, { type: 'sawtooth', to: 720, volume: volume * 0.28, attack: seconds * 0.8, cutoff: 1600 }); };
-const crackle = (n, f, v, over) => { for (let i = 0; i < n; i++) hiss(0.03, { from: vary(f, 0.5), type: 'bandpass', q: 4, volume: v, delay: Math.random() * over }); };
-// Wet: something opens that should stay shut.
-export const squelch = (k = 1) => { hiss(0.22 * k, { from: vary(1100), to: 180, type: 'bandpass', q: 1.4, volume: 0.42 }); hiss(0.12, { from: vary(2600), to: 500, volume: 0.22, delay: 0.03 }); tone(vary(120), 0.16 * k, { to: 38, volume: 0.32 }); crackle(4, 1700, 0.24, 0.16 * k); };
-// A throat: three rough voices through a mouth that closes.
-export const scream = (pitch = 1, seconds = 1, volume = 0.12) => { for (const [f, d] of [[1, 0], [1.03, 14], [1.49, -22]]) tone(vary(330 * pitch * f), seconds, { type: 'sawtooth', to: 120 * pitch * f, volume: volume * 0.55, attack: seconds * 0.12, cutoff: 2600, detune: d }); hiss(seconds, { from: vary(1500 * pitch), to: 600 * pitch, type: 'bandpass', q: 5, volume: volume * 2.2, attack: seconds * 0.1 }); hiss(seconds * 0.8, { from: 2900 * pitch, to: 1700 * pitch, type: 'bandpass', q: 7, volume: volume * 1.3, attack: 0.05 }); };
-export const toll = (f = 98, volume = 0.3) => { for (const [k, v, t] of [[1, 1, 5], [2.01, 0.5, 3.6], [2.4, 0.42, 3], [3.02, 0.25, 2], [5.4, 0.12, 1]]) tone(f * k, t, { volume: volume * v, attack: 0.004 }); };
+
+// ---- named sounds
+export const thump = (volume = 0.6, low = 38, seconds = 0.35) => { if (seconds > 0.55) { sound('boom', volume * 0.8, { rate: vary(low / 26, 0.05) }); if (volume > 0.85) sound('quake', volume * 0.42, { rate: vary(1) }); } else sound('drum', volume * 0.8, { rate: vary(low / 34) }); };
+export const riser = (seconds, volume = 0.3) => { sound('suck', volume * 1.5, { rate: 1.8 / seconds }); sound('choir', volume * 0.8, { rate: 0.75, attack: seconds * 0.8, fade: seconds * 1.1 }); };
+export const squelch = (k = 1) => { sound('flesh', 0.34 + Math.min(0.3, k * 0.16), { rate: vary(1.12 / Math.max(0.6, Math.sqrt(k)), 0.12) }); if (k > 0.9) sound('bone', 0.22 + k * 0.06, { rate: vary(0.8, 0.15), delay: 0.03 }); };
+export const scream = (pitch = 1, seconds = 1, volume = 0.12) => { const big = pitch < 0.75; sound(big ? 'growl' : 'shriek', Math.min(0.9, volume * (big ? 3 : 2.2)), { rate: vary(big ? 0.45 + pitch * 0.6 : 0.62 + pitch * 0.3, 0.08), pan: rnd(-0.4, 0.4) }); if (seconds > 1.5) { sound('shriek', volume * 1.4, { rate: vary(0.5), delay: 0.12 }); sound('braam', volume * 1.3, { rate: vary(0.94, 0.02) }); } };
+export const toll = (f = 98, volume = 0.3) => sound('toll', volume * 1.9, { rate: f / 98 });
+export const slowIn = () => { sound('suck', 0.5, { rate: 2.6 }); sound('boom', 0.7, { rate: 0.7, delay: 0.1 }); sound('wail', 0.2, { rate: 0.7 }); };
+export const whisper = (volume = 0.3) => sound('whisper', volume, { rate: vary(0.8, 0.15), pan: rnd(-0.8, 0.8) });
+export const chant = (volume = 0.4, semis = 0) => { for (const k of [0, 3, 7]) sound('chant', volume * 0.6, { rate: 2 ** ((semis + k) / 12) * 0.75 }); };
+export const omen = (volume = 0.5) => { sound('braam', volume, { rate: vary(1, 0.02) }); sound('monks', volume * 0.8, { rate: 1 }); };
+export const swing = (who, weight, delay = 0) => { sound(weight > 1 ? 'heave' : 'whoosh', weight > 1 ? 0.75 : 0.62, { rate: vary(weight > 1 ? 0.95 : who ? 1.12 : 0.88, 0.08), delay }); if (who) sound('breath', 0.2, { rate: vary(2.2), delay }); else sound('scrape', 0.07 + weight * 0.02, { rate: vary(0.75, 0.1), delay }); if (weight === 2) sound('chant', 0.28, { rate: who ? 0.63 : 0.5, delay: delay + 0.05 }); };
+export const hew = weight => { sound('flesh', 0.62, { rate: vary(0.95, 0.12) }); sound('steel', 0.13 + weight * 0.06, { rate: vary(0.72, 0.14), fade: 0.4 }); if (weight || Math.random() < 0.4) sound('bone', 0.4, { rate: vary(0.85, 0.15) }); if (weight > 1) sound('drum', 0.8, { rate: vary(0.8) }); };
+export const slam = () => { sound('boom', 0.95, { rate: vary(1.05) }); sound('quake', 0.6, { rate: vary(1.2) }); sound('split', 0.4, { rate: vary(0.62) }); };
+export const ding = () => sound('bone', 0.2, { rate: vary(1.1, 0.2) });
+export const tick = () => sound('tread', 0.28, { rate: vary(1.3) });
+export const select = i => { sound('drum', 0.26, { rate: 1.1 + i * 0.07 }); sound('breath', 0.24, { rate: 1.9 }); };
+export const full = () => { chant(0.3); sound('suck', 0.3, { rate: 1.5 }); };
+export const relic = () => { sound('choir', 0.5, { rate: 1.5, fade: 3 }); sound('choir', 0.4, { rate: 1.782, fade: 3 }); sound('toll', 0.4, { rate: 0.75 }); };
+export const footstep = realm => { sound('tread', [0.1, 0.13, 0.12, 0.11][realm], { rate: vary([0.95, 0.85, 1.25, 1.05][realm], 0.12), pan: rnd(-0.15, 0.15) }); if (realm === 1 || Math.random() < 0.16) sound('chain', 0.028, { rate: vary(0.9), fade: 0.3 }); };
+export const roar = (deep = 1, volume = 0.6) => { sound('growl', volume, { rate: 0.5 * deep }); sound('shriek', volume * 0.5, { rate: 0.42 * deep, delay: 0.05 }); };
 export const CAST = [
-  () => { tone(vary(70), 0.5, { type: 'sawtooth', to: 34, volume: 0.2, cutoff: 700 }); hiss(0.6, { from: 240, to: 2200, volume: 0.3, attack: 0.2 }); },
-  () => { hiss(0.3, { from: 8500, to: 2500, type: 'highpass', volume: 0.2 }); for (let i = 0; i < 9; i++) tone(vary(3100, 0.5), 0.035, { type: 'square', to: 900, volume: 0.05, delay: i * 0.022 }); },
-  () => { tone(62, 0.2, { to: 30, volume: 0.5 }); hiss(0.1, { from: 400, volume: 0.3 }); },
-  () => { hiss(0.7, { from: 1600, to: vary(5200), type: 'bandpass', q: 6, volume: 0.36, attack: 0.12 }); tone(vary(1250), 0.6, { to: 2100, volume: 0.035, attack: 0.1 }); },
-  () => { tone(48, 1.1, { to: 130, volume: 0.42, attack: 0.1 }); crackle(6, 500, 0.3, 0.5); },
-  () => { tone(196, 0.5, { type: 'triangle', to: 185, volume: 0.1 }); tone(277, 0.5, { type: 'triangle', to: 262, volume: 0.08 }); hiss(0.35, { from: 400, to: 1800, type: 'bandpass', q: 3, volume: 0.2, attack: 0.15 }); },
-  () => { hiss(0.14, { from: vary(900), to: 2400, type: 'bandpass', q: 1.2, volume: 0.24, attack: 0.05 }); },
-  () => { tone(vary(2300), 0.11, { to: 760, volume: 0.07 }); tone(vary(3500), 0.07, { type: 'triangle', to: 1400, volume: 0.05 }); },
-  () => { hiss(0.5, { from: 7500, to: 2200, type: 'bandpass', q: 2.4, volume: 0.3 }); chord([1661, 2217], 0.04, 0.03); },
-  () => { tone(420, 0.9, { type: 'triangle', to: 60, volume: 0.12 }); tone(52, 1.1, { to: 150, volume: 0.36, attack: 0.1 }); hiss(0.9, { from: 5000, to: 200, type: 'bandpass', q: 5, volume: 0.14, attack: 0.3 }); },
+  () => { sound('fire', 0.55, { rate: vary(0.85) }); sound('wail', 0.13, { rate: 0.6, fade: 0.9 }); },
+  () => { sound('zap', 0.6, { rate: vary(0.95) }); sound('whoosh', 0.5, { rate: 1.3 }); },
+  () => { sound('suck', 0.3, { rate: 5 }); sound('drum', 0.6, { rate: 0.7 }); },
+  () => { sound('scrape', 0.3, { rate: vary(0.7) }); sound('heave', 0.4, { rate: 1.1 }); },
+  () => { sound('suck', 0.5, { rate: 1.2 }); sound('monks', 0.35, { rate: 0.75, fade: 1.6 }); },
+  () => { sound('bow', 0.45, { rate: 1.6, from: 1.4, fade: 0.7 }); sound('whisper', 0.4, { rate: 1.3, fade: 0.8 }); },
+  () => { sound('heave', 0.6, { rate: vary(1.2) }); sound('growl', 0.14, { rate: 0.7, fade: 0.5 }); },
+  () => { sound('steel', 0.2, { rate: vary(1.05), fade: 0.4 }); sound('whoosh', 0.35, { rate: 1.5 }); },
+  () => { sound('breath', 0.6, { rate: 0.8 }); sound('split', 0.2, { rate: 1.05 }); sound('choir', 0.22, { rate: 1.68, fade: 1 }); },
+  () => { sound('suck', 0.5, { rate: 1.1 }); sound('chant', 0.35, { rate: 0.5 }); sound('wail', 0.22, { rate: 0.5 }); },
 ];
 export const HIT = [
-  () => { thump(0.55, 32, 0.6); hiss(1.1, { from: vary(1500), to: 70, volume: 0.42 }); crackle(6, 1100, 0.16, 0.7); },
-  () => { hiss(0.09, { from: 9000, type: 'highpass', volume: 0.4 }); hiss(0.5, { from: 5200, to: 160, volume: 0.45 }); tone(vary(110), 0.4, { type: 'sawtooth', to: 34, volume: 0.17, cutoff: 1500 }); crackle(6, 4200, 0.18, 0.25); },
-  () => { thump(1, 24, 0.9); hiss(0.9, { from: 1400, to: 50, volume: 0.65 }); for (let i = 0; i < 9; i++) tone(vary(2700, 0.5), 0.12, { type: 'triangle', to: 900, volume: 0.05, delay: 0.02 + Math.random() * 0.3 }); },
-  () => { hiss(0.2, { from: vary(5200), to: 2100, type: 'bandpass', q: 3, volume: 0.34 }); tone(vary(1900), 0.13, { type: 'sawtooth', to: 1100, volume: 0.04 }); },
-  () => { thump(1, 22, 1.2); hiss(1.3, { from: 700, to: 45, volume: 0.6 }); crackle(12, 420, 0.4, 0.6); },
-  () => { hiss(0.11, { from: vary(6500), to: 3000, type: 'bandpass', q: 2.6, volume: 0.3 }); tone(vary(2500), 0.1, { type: 'triangle', to: 1500, volume: 0.05 }); },
-  () => { thump(vary(0.6), 44, 0.2); hiss(0.1, { from: vary(1500), to: 200, volume: 0.34 }); },
-  () => { hiss(0.2, { from: vary(5800), to: 700, volume: 0.2 }); tone(vary(880), 0.16, { to: 210, volume: 0.09 }); },
-  () => { hiss(0.22, { from: vary(6800), to: 2600, type: 'bandpass', q: 3, volume: 0.24 }); tone(vary(2093), 0.22, { type: 'triangle', to: 1760, volume: 0.045 }); crackle(3, 3600, 0.16, 0.12); },
-  () => { tone(220, 1.5, { to: 24, volume: 0.6 }); thump(0.8, 26, 0.9); hiss(1, { from: 150, to: 4200, volume: 0.28, attack: 0.04 }); chord([311, 370, 466], 0.05, 0.05); },
+  () => { sound('fire', 0.7, { rate: vary(0.7) }); sound('boom', 0.6, { rate: vary(1.2) }); },
+  () => { sound('zap', 0.8, { rate: vary(0.75) }); sound('flesh', 0.5, { rate: 0.8 }); sound('drum', 0.6, { rate: 0.75 }); },
+  () => { sound('split', 0.8, { rate: vary(0.62) }); sound('boom', 0.95, { rate: vary(0.95) }); sound('quake', 0.5); },
+  () => { sound('scrape', 0.35, { rate: vary(0.85) }); sound('flesh', 0.45, { rate: vary(1) }); },
+  () => { sound('boom', 1, { rate: vary(0.8) }); sound('quake', 0.9, { rate: 0.8 }); sound('braam', 0.4, { rate: 0.84 }); },
+  () => { sound('steel', 0.2, { rate: vary(0.8, 0.12), fade: 0.35 }); sound('flesh', 0.4, { rate: vary(1.2, 0.12) }); },
+  () => { sound('flesh', 0.6, { rate: vary(0.8, 0.12) }); sound('drum', 0.5, { rate: vary(0.95, 0.12) }); sound('bone', 0.3, { rate: vary(0.8, 0.12) }); },
+  () => { sound('zap', 0.34, { rate: vary(1.05) }); sound('boom', 0.28, { rate: vary(1.7) }); },
+  () => { sound('split', 0.4, { rate: vary(0.95) }); sound('breath', 0.3, { rate: 1.3 }); },
+  () => { sound('braam', 0.6, { rate: 0.75 }); sound('boom', 0.9, { rate: 0.75 }); chant(0.34, -5); },
 ];
-export const ding = pitch => { tone(1180 * pitch, 0.12, { type: 'triangle', volume: 0.07 }); tone(2360 * pitch, 0.07, { volume: 0.035 }); hiss(0.035, { from: 5200, type: 'highpass', volume: 0.1 }); };
-export const slowIn = () => { tone(520, 0.8, { to: 55, volume: 0.32 }); hiss(0.7, { from: 6000, to: 180, volume: 0.26 }); chord([1047, 1568, 2093], 0.05, 0.05); };
-export const footstep = realm => { const [f, v, q] = [[1500, 0.05, 0.6], [700, 0.075, 0.8], [2300, 0.05, 1.4], [1200, 0.05, 0.7]][realm]; hiss(0.075, { from: vary(f, 0.2), to: f * 0.4, volume: v, type: 'bandpass', q }); tone(vary(95), 0.06, { to: 50, volume: v * 1.3 }); if (realm === 2) hiss(0.12, { from: 4200, to: 1600, volume: 0.025, delay: 0.02 }); };
 // 0 = clear, 1 = under water: used in slow motion and on the pause screen.
-let veiled = 0; export const muffle = k => { if (!ctx || Math.abs(k - veiled) < 0.02) return; veiled = k; veil.frequency.setTargetAtTime(20000 * Math.pow(0.028, k), ctx.currentTime, 0.08); };
+let veiled = 0; export const muffle = k => { if (!ctx || Math.abs(k - veiled) < 0.02) return; veiled = k; veil.frequency.setTargetAtTime(20000 * Math.pow(0.024, k), ctx.currentTime, 0.08); };
 
-// ---- the air of each realm: two beds of filtered noise, plus small random sounds
+// ---- the air of each land: beds of filtered noise and a low hum, with far things that call out
 let bed = null, chirp = 1;
 export function ambience(realm) {
   if (!ctx) return; if (bed) { const old = bed; bed = null; old.g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => old.s.forEach(n => { n.stop(); n.disconnect(); }), 2500); } if (realm < 0) return;
-  const g = ctx.createGain(), t = ctx.currentTime, s = []; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(1, t, 1.2); g.connect(sfx);
-  for (const [type, freq, q, level, sway, speed] of [[['bandpass', 520, 0.5, 0.13, 260, 0.13], ['highpass', 4200, 0.4, 0.016, 900, 0.21]], [['lowpass', 170, 0.6, 0.5, 60, 0.11], ['bandpass', 900, 0.8, 0.05, 400, 0.7]], [['highpass', 2600, 0.3, 0.055, 200, 0.09], ['lowpass', 120, 2, 0.4, 14, 0.2]], [['bandpass', 760, 0.6, 0.15, 420, 0.1], ['bandpass', 2400, 1.6, 0.03, 1100, 0.17]]][realm]) {
-    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), l = ctx.createOscillator(), d = ctx.createGain(); n.buffer = pink; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; v.gain.value = level; l.frequency.value = speed; d.gain.value = sway; l.connect(d).connect(f.frequency); n.connect(f).connect(v).connect(g); n.start(t, Math.random() * 5); l.start(); s.push(n, l);
-  }
-  bed = { g, s, realm };
+  const g = ctx.createGain(), t = ctx.currentTime, s = []; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(1, t, 1.6); g.connect(sfx);
+  for (const [type, freq, q, level, sway, speed] of [[['bandpass', 330, 0.8, 0.22, 170, 0.09], ['bandpass', 760, 3, 0.05, 260, 0.13], ['lowpass', 90, 1, 0.5, 20, 0.07]], [['lowpass', 150, 0.8, 0.8, 60, 0.11], ['bandpass', 520, 1.2, 0.1, 260, 0.5]], [['bandpass', 1700, 0.4, 0.06, 300, 0.09], ['lowpass', 110, 2, 0.7, 20, 0.2]], [['bandpass', 420, 1.1, 0.24, 240, 0.08], ['bandpass', 980, 4, 0.05, 420, 0.12], ['lowpass', 80, 1, 0.4, 20, 0.05]]][realm]) { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain(), l = ctx.createOscillator(), d = ctx.createGain(); n.buffer = pink; n.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; v.gain.value = level; l.frequency.value = speed; d.gain.value = sway; l.connect(d).connect(f.frequency); n.connect(f).connect(v).connect(g); n.start(t, Math.random() * 5); l.start(); s.push(n, l); }
+  for (const f of [[36.7, 38.9], [32.7, 34.6], [41.2, 43.6], [34.6, 36.7]][realm]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.frequency.value = f; v.gain.value = 0.055; o.connect(v).connect(g); o.start(); s.push(o); } bed = { g, s, realm };
 }
-function air(dt) {
-  if (!bed || (chirp -= dt) > 0) return; const r = bed.realm; chirp = 0.6 + Math.random() * [3, 1.2, 4, 4][r];
-  if (r === 0) { if (Math.random() < 0.35) for (let i = 0; i < 3; i++) hiss(0.16, { from: vary(1250), to: 800, type: 'bandpass', q: 6, volume: 0.09, delay: i * 0.3 }); else if (Math.random() < 0.4) tone(vary(196), 2.4, { type: 'triangle', to: 155, volume: 0.022, attack: 0.9 }); else hiss(0.7, { from: vary(700), to: 260, type: 'bandpass', q: 9, volume: 0.1, attack: 0.3 }); }
-  else if (r === 1) { if (Math.random() < 0.3) tone(vary(46), 1.6, { to: 30, volume: 0.2, attack: 0.4 }); else hiss(0.05, { from: vary(1500, 0.5), type: 'bandpass', q: 4, volume: 0.08 }); }
-  else if (r === 2) { tone(vary(1760, 0.3), 0.09, { type: 'square', volume: 0.006 }); if (Math.random() < 0.3) hiss(1.8, { from: 300, to: 900, type: 'bandpass', q: 2, volume: 0.05, attack: 0.9 }); }
-  else if (Math.random() < 0.3) toll(vary(65), 0.05); else { const f = vary(233, 0.12); tone(f, 3.4, { type: 'triangle', to: f * 0.94, volume: 0.022, attack: 1.4 }); tone(f * 1.06, 3.2, { type: 'triangle', to: f, volume: 0.016, attack: 1.5 }); }
+function calls(dt) {
+  if (!bed || (chirp -= dt) > 0) return; const r = bed.realm, far = { pan: rnd(-0.9, 0.9) }; chirp = rnd(2.5, 7.5); const k = Math.random();
+  if (k < 0.16) return whisper(0.13); if (k < 0.27) return sound('toll', 0.13, { ...far, rate: vary(0.62), cut: 700 }); if (k < 0.38) return sound('bow', 0.16, { ...far, rate: vary(0.8, 0.2) });
+  if (r === 0) k < 0.62 ? sound('wail', 0.13, { ...far, rate: vary(0.72, 0.12), cut: 1200 }) : k < 0.85 ? sound('scrape', 0.05, { ...far, rate: vary(0.36, 0.2) }) : sound('breath', 0.3, { ...far, rate: 0.6 });
+  else if (r === 1) k < 0.62 ? sound('anvil', 0.12, { ...far, rate: vary(0.7), cut: 800 }) : k < 0.85 ? sound('quake', 0.32, { ...far, rate: 0.6 }) : sound('chain', 0.08, { ...far, rate: vary(0.7) });
+  else if (r === 2) k < 0.6 ? sound('chant', 0.08, { ...far, rate: vary(0.7, 0.2), cut: 900 }) : k < 0.85 ? sound('zap', 0.07, { ...far, rate: vary(0.7) }) : sound('growl', 0.1, { ...far, rate: 0.4, cut: 500 });
+  else k < 0.65 ? sound('choir', 0.12, { ...far, rate: vary(0.67, 0.1), cut: 900 }) : k < 0.85 ? sound('wail', 0.11, { ...far, rate: 0.55 }) : sound('boom', 0.22, { ...far, rate: 0.5, cut: 300 });
 }
 
-// ---- music: written ahead of time in sixteenth notes. Drums and bass join as the fight heats up.
-let nextTime = 0, step = 0, heat = 0, tune = null;
-const hz = (root, semis) => root * 2 ** (semis / 12);
+// ---- music: written ahead of time in sixteenth notes. Quiet: strings, monks, a far bell. In a fight: war drums, short bows, a chanting choir, brass.
+let nextTime = 0, step = 0, heat = 0, tune = null; const hz = (root, semis) => root * 2 ** (semis / 12);
 export function music(dt, song, fight) {
-  air(dt); if (!ready()) return; heat += (fight - heat) * Math.min(1, dt * 0.9); if (tune !== song) { tune = song; step = 0; nextTime = ctx.currentTime + 0.3; }
-  const sixteenth = 15 / song.bpm; if (nextTime < ctx.currentTime - 0.3) nextTime = ctx.currentTime + 0.05;
-  while (nextTime < ctx.currentTime + 0.22) { note(song, step++, nextTime, sixteenth); nextTime += sixteenth; }
+  calls(dt); if (!ready() || !baked) return; heat += (fight - heat) * Math.min(1, dt * (fight > heat ? 1.6 : 0.35)); if (tune !== song) { tune = song; step = 0; nextTime = ctx.currentTime + 0.3; } const sixteenth = 15 / song.bpm; if (nextTime < ctx.currentTime - 0.3) nextTime = ctx.currentTime + 0.05; while (nextTime < ctx.currentTime + 0.22) { note(song, step++, nextTime, sixteenth); nextTime += sixteenth; }
 }
+const DRUMS = ['x..x..x...x.x...', 'x.....x.x.....xx', 'x...x.x...x.x.x.', 'x..x..x..x..x.xx'], BOWS = [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 13, 0, 1, 0, -2, 0];
 function note(song, n, at, len) {
-  const bar = Math.floor(n / 16), k = n % 16, ch = song.chords[bar % song.chords.length], play = (semis, seconds, o) => tone(hz(song.root, semis), seconds, { bus: tunes, at, ...o });
-  if (k === 0) { ch.forEach((s, i) => { play(s, len * 19, { type: 'sawtooth', volume: 0.017, attack: len * 5, cutoff: 650 + heat * 900, detune: (i - 1) * 7 }); play(s + 12, len * 18, { type: 'triangle', volume: 0.016, attack: len * 6 }); }); play(ch[0] - 12, len * 15, { volume: 0.085, attack: 0.08 }); }
-  const arp = song.arp[n % song.arp.length]; if (arp >= 0 && (heat > 0.25 || k % 4 === 0 || (bar % 4 > 1 && k % 2 === 0))) { const s = ch[arp % ch.length] + 12 * (1 + Math.floor(arp / ch.length)); play(s, len * 5, { type: song.voice, volume: song.level * (k % 4 ? 0.7 : 1), attack: 0.006, cutoff: song.voice === 'sine' ? 0 : 1800 + heat * 1500 }); play(s + 12, len * 3, { volume: song.level * 0.25, attack: 0.004 }); }
-  if (bar % 8 > 3 || heat > 0.5) { const m = song.melody[n % song.melody.length]; if (m !== null && k % 2 === 0) { play(m + 12, len * 7, { type: 'triangle', volume: 0.05, attack: 0.03 }); play(m + 12, len * 7, { type: 'sine', volume: 0.028, attack: 0.05, detune: 9 }); } }
-  if (heat > 0.3) {
-    const v = Math.min(1, (heat - 0.3) * 1.8), drum = song.drums; if (drum[0][k] === 'x') { tone(125, 0.26, { to: 40, volume: 0.42 * v, bus: tunes, at }); hiss(0.02, { from: 3000, volume: 0.09 * v, bus: tunes, at }); } if (drum[1][k] === 'x') { hiss(0.17, { from: 2600, to: 900, type: 'bandpass', q: 0.8, volume: 0.24 * v, bus: tunes, at }); tone(210, 0.09, { to: 130, volume: 0.13 * v, bus: tunes, at }); } if (drum[2][k] === 'x') hiss(0.035, { from: 8200, type: 'highpass', volume: 0.05 * v, bus: tunes, at });
-    if (k % 4 !== 1) play(ch[0] - 12, len * 1.4, { type: 'sawtooth', volume: 0.055 * v, cutoff: 420 });
+  const bar = Math.floor(n / 16), k = n % 16, ch = song.chords[bar % song.chords.length], root = hz(song.root, ch[0]), go = (name, volume, freq, base, o = {}) => sound(name, volume, { rate: freq / base, at, bus: tunes, ...o }), v = Math.max(0, Math.min(1, (heat - 0.18) * 1.5)), odd = bar % 2;
+  if (k === 0) {
+    go('strings', 0.3 + v * 0.1, root / (root > 80 ? 2 : 1), 55, { fade: len * 17 }); if (!odd || v > 0.3) ch.slice(1, 3).forEach((s, i) => go(i ? 'choir' : 'monks', (i ? 0.13 : 0.24) + v * 0.08, hz(song.root, s) / (i ? 1 : 2), i ? 110 : 73.4, { pan: i ? 0.35 : -0.35 }));
+    if (bar % 8 === 4 && v < 0.5) go('toll', 0.2, hz(song.root, 0) / 2, 98, { cut: 900 }); if (bar % 8 === 6 && v < 0.4) go('wail', 0.13, hz(song.root, ch[3] ?? 3) * 1, 320, { pan: rnd(-0.6, 0.6) }); if (bar % 4 === 3 && v < 0.4) go('bow', 0.14, hz(song.root, 1), 146);
+    if (v > 0.45 && bar % 4 === 0) go('braam', 0.34 * v, root / (root > 60 ? 2 : 1), 36.7);
+  }
+  if (v < 0.35 && k === 0 && odd) go('heart', 0.3, 1, 1);
+  if (v > 0) {
+    const d = DRUMS[(song.bpm + bar) % 4 | 0]; if (d[k] === 'x') go('drum', (k ? 0.42 : 0.66) * v, vary(k % 8 ? 0.95 : 0.78, 0.03), 1, { pan: k % 8 ? rnd(-0.4, 0.4) : 0 }); if (k === 8 && v > 0.5) go('anvil', 0.12 * v, 0.62, 1);
+    if (k % 2 === 0 || v > 0.7) go('bowed', (k % 4 ? 0.13 : 0.22) * v, root * 2 ** (BOWS[k] / 12), 55, { pan: k % 4 ? 0.25 : -0.25, fade: len * 1.8 });
+    if (v > 0.55 && (k === 0 || k === 6 || (k === 12 && odd))) ch.slice(1).forEach((s, i) => go('chant', 0.17 * v, hz(song.root, s + (k === 6 ? 1 : 0)), 110, { pan: (i - 1) * 0.4 }));
   }
 }
+void TAU;

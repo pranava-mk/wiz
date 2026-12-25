@@ -1,7 +1,7 @@
 // Particles, blast shells, ground rings, decals, debris and pooled lights.
 // Everything is allocated once and reused.
 import * as THREE from 'three';
-import { TAU, rand, damp, bake, part, ico, MOVING } from './kit.js';
+import { TAU, rand, damp, bake, part, ico, MOVING, GLSL_NOISE, time } from './kit.js';
 import { canvas, circleTexture } from './textures.js';
 
 class Particles {
@@ -11,19 +11,22 @@ class Particles {
     this.v = new Float32Array(max * 3); this.rgb = new Float32Array(max * 3);
     this.life = new Float32Array(max); this.span = new Float32Array(max).fill(1); this.size = new Float32Array(max);
     this.grow = new Float32Array(max); this.grav = new Float32Array(max); this.drag = new Float32Array(max); this.alpha = new Float32Array(max);
+    this.k = new Float32Array(max * 2); for (let i = 0; i < max; i++) this.k[i * 2] = Math.random() * 60;   // a seed, and the age from 0 to 1
     const g = new THREE.BufferGeometry();
-    for (const [name, array, n] of [['position', this.p, 3], ['aColor', this.c, 4], ['aSize', this.s, 1]]) {
+    for (const [name, array, n] of [['position', this.p, 3], ['aColor', this.c, 4], ['aSize', this.s, 1], ['aK', this.k, 2]]) {
       g.setAttribute(name, new THREE.BufferAttribute(array, n).setUsage(THREE.DynamicDrawUsage));
     }
     this.geometry = g;
     this.material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { uScale: { value: 500 } },
-      vertexShader: `attribute vec4 aColor; attribute float aSize; varying vec4 vC; uniform float uScale;
-        void main(){ vC=aColor; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
-        gl_PointSize = aSize<=0. ? 0. : min(aSize*uScale/max(-mv.z,.1), 150.); }`,
-      fragmentShader: `varying vec4 vC; void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard;
-        float a=${additive ? 'pow(1.-d,1.6)' : 'smoothstep(1.,.35,d)'}; gl_FragColor=vec4(vC.rgb,vC.a*a);
+      vertexShader: `attribute vec4 aColor; attribute float aSize; attribute vec2 aK; varying vec4 vC; varying vec2 vK; varying float vS; uniform float uScale;
+        void main(){ vC=aColor; vK=aK; vS=aSize; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
+        gl_PointSize = aSize<=0. ? 0. : min(aSize*uScale/max(-mv.z,.1), ${additive ? 150 : 260}.); }`,
+      // A small light has a white-hot heart that cools with age; a large one is a torn tongue of flame. Smoke is torn by noise and lit from above.
+      fragmentShader: `varying vec4 vC; varying vec2 vK; varying float vS; ${GLSL_NOISE} void main(){ vec2 q=gl_PointCoord-.5; float d=length(q)*2.; if(d>1.) discard;
+        ${additive ? 'float a=pow(1.-d,1.7), heart=pow(1.-d,5.)*(1.-vK.y), big=smoothstep(.18,.42,vS); if(big>0.){ float n=fbm2(vec2(q.x*5.,q.y*3.4+vK.y*2.6)+vK.x), t=length(vec2(q.x*(2.1-q.y*1.9),q.y*1.05))*2.; float w=smoothstep(.82,.12,t+(n-.42)*1.5+vK.y*.35); a=mix(a,w*.85,big); heart=mix(heart,pow(w,3.)*(1.-vK.y)*.7,big); } gl_FragColor=vec4(vC.rgb*(1.+heart*1.4)+vec3(heart*.75),vC.a*a);'
+          : 'float s=sin(vK.x+vK.y*.9), c=cos(vK.x+vK.y*.9); vec2 u=mat2(c,-s,s,c)*q; float n=fbm2(u*3.1+vK.x+vec2(0.,vK.y*.5)); float a=smoothstep(1.,.15,d+(n-.5)*1.1)*smoothstep(vK.y*.62-.12,vK.y*.62+.28,n+.12); if(a<.01) discard; float lit=.62+(n-.45)*1.1-q.y*.75; gl_FragColor=vec4(vC.rgb*max(lit,.18)*1.25,vC.a*a);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,
@@ -48,17 +51,27 @@ class Particles {
       p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt;
       s[i] = this.size[i] * (1 + this.grow[i] * (1 - k));
       c[i * 4] = rgb[j]; c[i * 4 + 1] = rgb[j + 1]; c[i * 4 + 2] = rgb[j + 2];
-      c[i * 4 + 3] = this.alpha[i] * Math.min(1, k * 2.2);
+      c[i * 4 + 3] = this.alpha[i] * Math.min(1, k * 2.2); this.k[i * 2 + 1] = 1 - k;
     }
-    for (const n of ['position', 'aColor', 'aSize']) this.geometry.attributes[n].needsUpdate = true;
+    for (const n of ['position', 'aColor', 'aSize', 'aK']) this.geometry.attributes[n].needsUpdate = true;
   }
 }
 
 const shellMaterial = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 } },
-  vertexShader: `varying vec3 vN,vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
-  fragmentShader: `uniform vec3 uC; uniform float uA; varying vec3 vN,vV; void main(){ float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.),2.2); gl_FragColor=vec4(uC*(f*2.2+.12),uA*(f+.08));
+  uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 }, uT: time },
+  vertexShader: `varying vec3 vN,vV,vO; void main(){ vO=position; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
+  fragmentShader: `uniform vec3 uC; uniform float uA,uT; varying vec3 vN,vV,vO; ${GLSL_NOISE} void main(){ float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vV))),0.,1.),2.2); float n=fbm2(vO.xy*3.+vO.z*2.3+uT*1.7); float tear=smoothstep(.72-uA*.62,.8-uA*.34,n); float edge=tear*(1.-smoothstep(.0,.16,n-(.72-uA*.62))); gl_FragColor=vec4(uC*(f*2.4+.1+edge*1.6),uA*(f+.06+edge*.3)*tear);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    }`,
+});
+
+// A ring of force: a bright, torn front and a ragged wake behind it.
+const ringMaterial = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 }, uS: { value: 0 } },
+  vertexShader: 'varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform vec3 uC; uniform float uA,uS; varying vec2 vP; ${GLSL_NOISE} void main(){ float r=length(vP); vec2 d=vP/r; float n=fbm2(d*7.+uS), m=fbm2(vec2(d.x*4.+uS,d.y*4.+r*9.)); float front=smoothstep(.9,.97,r+(n-.5)*.12)*smoothstep(1.03,.985,r+(n-.5)*.05); float wake=smoothstep(.62,.95,r)*smoothstep(.98,.9,r)*smoothstep(.42,.75,m); float a=(front*1.3+wake*.55)*uA; gl_FragColor=vec4(uC*2.+vec3(front*.8*uA),a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
@@ -109,9 +122,9 @@ export class Fx {
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), shellMaterial()); m.visible = false; m.renderOrder = 4; scene.add(m);
       return { m, t: 1, life: 1, r: 1 };
     });
-    const ringGeometry = new THREE.RingGeometry(0.88, 1, 56).rotateX(-Math.PI / 2);
+    const ringGeometry = new THREE.RingGeometry(0.62, 1.04, 64, 2).rotateX(-Math.PI / 2);
     this.rings = Array.from({ length: 16 }, () => {
-      const m = new THREE.Mesh(ringGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(ringGeometry, ringMaterial());
       m.visible = false; m.renderOrder = 4; scene.add(m);
       return { m, t: 1, life: 1, r0: 0, r1: 1 };
     });
@@ -147,7 +160,7 @@ export class Fx {
   }
   ring(p, color, r0, r1, life = 0.6) {
     const s = this.rings.reduce((a, b) => (b.life - b.t < a.life - a.t ? b : a));
-    Object.assign(s, { t: 0, life, r0, r1 }); s.m.position.set(p.x, p.y + 0.12, p.z); s.m.material.color.copy(color).multiplyScalar(1.6); s.m.visible = true;
+    Object.assign(s, { t: 0, life, r0, r1 }); s.m.position.set(p.x, p.y + 0.12, p.z); s.m.material.uniforms.uC.value.copy(color); s.m.material.uniforms.uS.value = Math.random() * 40; s.m.visible = true;
   }
   decal(x, z, color, r, life = 6, alpha = 0.75, additive = false) {
     const d = this.decals[this.nextDecal]; this.nextDecal = (this.nextDecal + 1) % this.decals.length;
@@ -191,7 +204,7 @@ export class Fx {
     }
     for (const s of this.rings) if (s.m.visible) {
       s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; }
-      const r = Math.max(0.01, s.r0 + (s.r1 - s.r0) * (1 - (1 - k) ** 2)); s.m.scale.set(r, 1, r); s.m.material.opacity = 1 - k;
+      const r = Math.max(0.01, s.r0 + (s.r1 - s.r0) * (1 - (1 - k) ** 2)); s.m.scale.set(r, 1, r); s.m.material.uniforms.uA.value = 1 - k;
     }
     for (const d of this.decals) if (d.m.visible) {
       d.t += dt; if (d.t > d.life) { d.m.visible = false; continue; }

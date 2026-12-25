@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wiz</title>
 <meta name="description" content="Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.">
-<meta name="claude:search" content="Wiz is a dark 3D third-person action game. The player, the Gravewright or the Umbral Regent, carries ten stolen powers through four ruined lands, breaks the nails that hold four gods, and kills what comes down. Contains blood and horror. Works with keyboard and mouse or touch.">
+<meta name="claude:search" content="Wiz is a dark 3D third-person action game. The player, the Gravewright or the Umbral Regent, carries ten stolen powers through four ruined lands, explores large open lands, chains weapon strings with powers, helps the dead with their quests, breaks the nails that hold four gods, and kills what comes down. Contains blood and horror. Works with keyboard and mouse or touch.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
@@ -21,7 +21,11 @@
   <div id="cross"></div>
   <div id="marks"></div>
   <div id="numbers"></div>
-  <div id="combo"><b></b><span>hits</span></div>
+  <div id="combo"><b></b><div class="bar"><i></i></div><span id="hits"></span><p id="string"></p></div>
+  <div id="tracker"></div>
+  <button id="prompt" hidden></button>
+  <div id="talk" role="status"><b></b><p></p></div>
+  <canvas id="mini" width="380" height="380" aria-label="Map"></canvas>
   <div id="toast" role="status"></div>
   <button id="burst" aria-label="Burst"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle id="ring" cx="50" cy="50" r="44" pathLength="100"/></svg><i></i><kbd>R</kbd></button>
   <div id="foot">
@@ -29,7 +33,7 @@
     <div id="spells"></div>
   </div>
   <div id="stick"><div id="knob"></div></div>
-  <div id="pads"><button id="t-blink">Blink</button><button id="t-jump">Jump</button><button id="t-cast">Cast</button></div>
+  <div id="pads"><button id="t-blink">Blink</button><button id="t-jump">Jump</button><button id="t-lift">Lift</button><button id="t-power">Power</button><button id="t-cast">Strike</button></div>
   <button id="t-pause" aria-label="Pause">II</button>
 </div>
 
@@ -39,8 +43,8 @@
     <p>Four gods, nailed down and bled for three hundred years. Pull the nails. Finish it.</p>
     <div id="who" role="group" aria-label="Character"></div>
     <button id="play" class="big">Go down</button>
-    <p id="controls" class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim and cast</span><span><b>1–5</b> power</span><span><b>Space</b> jump twice</span><span><b>Shift</b> blink</span><span><b>R</b> burst</span></p>
-    <p id="thumbs">Left thumb moves. Right thumb aims. Hold Cast.</p>
+    <p id="controls" class="keys"><span><b>WASD</b> move</span><span><b>Left click</b> strike</span><span><b>1–5, right click</b> powers</span><span><b>E</b> launch</span><span><b>Space</b> jump twice</span><span><b>Shift</b> blink, hold to run</span><span><b>R</b> burst</span><span><b>Q</b> speak, use</span><span><b>Tab</b> map</span></p>
+    <p id="thumbs">Left thumb moves. Right thumb aims. Hold Strike.</p>
   </header>
   <nav id="realms" aria-label="Lands"></nav>
 </main>
@@ -49,6 +53,14 @@
   <h2>Paused</h2>
   <div class="row"><button id="resume" class="big">Resume</button><button id="quit">Leave</button><button id="mute">Sound: on</button></div>
   <dl id="hand"></dl>
+  <h3>Strings</h3>
+  <dl>
+    <dt>Strike, four times</dt><dd>The fourth blow opens the ground and lets the selected power out</dd>
+    <dt>E, then Strike</dt><dd>Throw them up, hold E to follow, cut them in the air. The third blow drives them down</dd>
+    <dt>Blink, then Strike</dt><dd>A long cut that crosses the gap</dd>
+    <dt>A power inside a string</dt><dd>It hits 50% harder and returns in half the time. Go on with the string after it</dd>
+    <dt>Rank</dt><dd>Different blows raise it, wounds lower it. A higher rank hits harder</dd>
+  </dl>
   <h3>What one wound does to the next</h3>
   <dl>
     <dt>Cuts</dt><dd>They bleed and add up. The fifth is a rupture</dd>
@@ -59,8 +71,10 @@
     <dt>Perfect dodge</dt><dd>Blink just before a hit lands. Time slows, and you do not</dd>
     <dt>Burst</dt><dd>Hits fill the ring. When it is full, press R</dd>
   </dl>
-  <p class="keys"><span><b>WASD</b> move</span><span><b>Mouse</b> aim, hold to cast</span><span><b>1–5 or wheel</b> power</span><span><b>Right click</b> fifth power</span><span><b>Space</b> jump</span><span><b>Shift</b> blink</span><span><b>R</b> burst</span><span><b>Esc</b> pause</span><span><b>M</b> sound</span></p>
+  <p class="keys"><span><b>WASD</b> move</span><span><b>Left click</b> strike</span><span><b>Right click or F</b> selected power</span><span><b>1–5</b> cast that power</span><span><b>Wheel</b> select</span><span><b>E</b> launch</span><span><b>Space</b> jump</span><span><b>Shift</b> blink, hold to run</span><span><b>R</b> burst</span><span><b>Q</b> speak, use</span><span><b>Tab</b> map</span><span><b>Esc</b> pause</span><span><b>M</b> sound</span></p>
 </div></div>
+
+<div id="chart" class="screen"><canvas id="atlas" aria-label="Map of the land"></canvas><p id="legend"></p><button id="chart-close">Close</button></div>
 
 <div id="over" class="screen panel"><div>
   <h2 id="over-title"></h2>

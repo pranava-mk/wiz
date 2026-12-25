@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { detail, leafTexture } from './textures.js';
 
-export const R = 72;                       // radius of the playable area of a realm
+export const R = 190;                      // radius of the playable area of a realm
+export { THREE };
 export const time = { value: 0 };          // shared by every animated shader
 export const rim = { value: new THREE.Color('#88aaff') };
 export const TAU = Math.PI * 2;
@@ -195,17 +196,21 @@ export function meshes(baked, { material = LIT, shadow = true } = {}) {
 
 // Many copies of one model. spots: { x, y, z, ry, rx, rz, s, sy, color }.
 const _o = new THREE.Object3D(), _white = new THREE.Color('#fff');
-export function scatter(group, baked, spots, { material = LIT, shadow = true, receive = true } = {}) {
+// Wide sets are cut into tiles. A tile far from the player is not drawn; a tile at middle distance uses the coarse model `low`.
+export const tiles = { list: null }; const TILE = 52;
+export function scatter(group, baked, spots, { material = LIT, shadow = true, receive = true, low = null, whole = false, near = 46, reach = 1 } = {}) {
   if (!spots.length) return [];
-  return Object.entries(baked).map(([name, geometry]) => {
-    const mesh = new THREE.InstancedMesh(geometry, pickMaterial(name, material), spots.length);
-    spots.forEach((p, i) => {
+  const put = (model, list, cast) => Object.entries(model).map(([name, geometry]) => {
+    const mesh = new THREE.InstancedMesh(geometry, pickMaterial(name, material), list.length);
+    list.forEach((p, i) => {
       _o.position.set(p.x, p.y, p.z); _o.rotation.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0); _o.scale.set(p.s ?? 1, p.sy ?? p.s ?? 1, p.sz ?? p.s ?? 1); _o.updateMatrix(); mesh.setMatrixAt(i, _o.matrix);
-      if (p.color) mesh.setColorAt(i, p.color); else if (spots[0].color) mesh.setColorAt(i, _white);
+      if (p.color) mesh.setColorAt(i, p.color); else if (list[0].color) mesh.setColorAt(i, _white);
     });
-    mesh.castShadow = shadow && name !== 'glow'; mesh.receiveShadow = receive; mesh.computeBoundingSphere(); group.add(mesh);
-    return mesh;
+    mesh.castShadow = cast && name !== 'glow'; mesh.receiveShadow = receive; mesh.computeBoundingSphere(); mesh.matrixAutoUpdate = false; group.add(mesh); return mesh;
   });
+  if (whole || !tiles.list || spots.length < 5) return put(baked, spots, shadow);
+  const cells = new Map(); for (const p of spots) { const k = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(p); }
+  return [...cells.values()].flatMap(list => { const high = put(baked, list, shadow), coarse = low ? put(low, list, false) : null, c = high[0].boundingSphere, r = Math.max(...high.map(m => m.boundingSphere.radius)); tiles.list.push({ high, coarse, x: c.center.x, z: c.center.z, r, near, reach }); return high; });
 }
 
 // Soft cloud banks: camera-free puffs of cards, lit by the direction of the sun.
