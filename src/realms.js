@@ -4,6 +4,7 @@ import * as K from './kit.js';
 import { detail } from './textures.js';
 import { sculpt, pair, chain, CORPSE_PARTS, CORPSES, FLESH, BONE, IRON, TAR } from './flesh.js';
 import { LANDS } from './story.js';
+import { settle, tree, gate } from './ruins.js';
 const { part, bake, scatter, meshes, cyl, cone, ico, box, sph, tor, lathe, lumpy, bend, fbm, noise2, smooth, lerp, TAU, R, time, GLSL_NOISE, leaves } = K;
 
 export const SIZE = 520, CELLS = 400;
@@ -173,12 +174,12 @@ export const REALMS = [
   {
     name: 'The Weeping Wood', short: 'Hanging forest', line: 'She made the trees hold them gently', accent: '#c9d27a', seed: 11, turn: 0.6,
     nails: 3, orb: '#c8e04a', gravity: 26,
-    sky: { uTop: '#0b1013', uMid: '#26332f', uBot: '#8c7448', uAur: '#000000', uSun: '#e8c88a', uDir: new THREE.Vector3(-0.5, 0.3, -0.8), uStars: 0, uSize: 0.07, uCloud: 0.95, uLit: '#8a8468', uShade: '#1a2426', uBase: 1.3 },
-    fog: ['#4a5248', 9, 118], hemi: ['#8fa6a4', '#3a3220', 1.25], sun: ['#e8c48a', 2.7], rim: '#d8e0b0', exposure: 1.5, sat: 0.86, rays: 0.5, rock: '#4c4a42',
+    sky: { uTop: '#34454f', uMid: '#7d8a80', uBot: '#e2bf7e', uAur: '#000000', uSun: '#ffdf9e', uDir: new THREE.Vector3(-0.5, 0.34, -0.8), uStars: 0, uSize: 0.05, uCloud: 0.82, uLit: '#e8d6a8', uShade: '#4a5a60', uBase: 1.3 },
+    fog: ['#a39c78', 14, 215], hemi: ['#a9bccb', '#4a4028', 1.15], sun: ['#ffd694', 4.4], rim: '#e8dcb0', exposure: 0.92, sat: 0.92, rays: 0.5, rock: '#5c564a', moss: ['#4a5022', 0.75], air: 0.55,
     song: { root: 146.8, bpm: 62, voice: 'triangle', level: 0.045, chords: [[-12, -5, 0, 3], [-11, -4, 1, 3], [-12, -6, 0, 3], [-13, -5, -1, 2]], arp: [0, -1, 2, -1, 3, -1, 1, -1], melody: [12, null, null, null, null, null, 13, null, null, null, 12, null, null, null, null, null, 7, null, null, null, 8, null, 6, null, null, null, null, null, null, null, null, null], drums: ['x.....x.........', '........x.......', '....x.......x...'] },
     base: (x, z) => { const ridge = Math.abs(noise2(x * 0.022 + 5, z * 0.022 + 2) * 2 - 1); return fbm(x * 0.03, z * 0.03) * 6 - 2 - (1 - smooth(0.02, 0.16, ridge)) * 3.6; },
     hills: 15, outer: (x, z, d) => smooth(R, R + 34, d) * (10 + fbm(x * 0.03, z * 0.03) * 16),
-    paint(c, x, z, h, path) { c.set('#2c3420').lerp(C('#565434'), fbm(x * 0.09, z * 0.09)); if (h < -1.1) c.lerp(C('#3a1410'), 0.85); c.lerp(C('#5a4a3a'), (1 - smooth(1.2, 3, path)) * 0.8); c.lerp(C('#4a1410'), smooth(0.62, 0.78, noise2(x * 0.11 + 7, z * 0.11)) * 0.7); },
+    paint(c, x, z, h, path) { c.set('#3a3c1e').lerp(C('#7a6c38'), fbm(x * 0.05, z * 0.05) * 1.1); c.lerp(C('#55401f'), noise2(x * 0.19, z * 0.19 + 9) * 0.4); if (h < -1.1) c.lerp(C('#3a1410'), 0.85); c.lerp(C('#5a4a3a'), (1 - smooth(1.2, 3, path)) * 0.8); c.lerp(C('#4a1410'), smooth(0.62, 0.78, noise2(x * 0.11 + 7, z * 0.11)) * 0.7); },
     ground: { surface: () => detail.ground, scale: 0.16, color: 'float gn=vn2(wp.xz*.22); diffuseColor.rgb*=.84+gn*.3;' },
     build: buildForest,
   },
@@ -186,7 +187,7 @@ export const REALMS = [
     name: 'The Slaughter Forge', short: 'The kitchen', line: 'Ask what they sent him to cook', accent: '#ff6a2c', seed: 23, turn: 1.5,
     nails: 3, orb: '#ff5a1f', gravity: 26,
     sky: { uTop: '#12060c', uMid: '#4a0f12', uBot: '#d8481a', uAur: '#000000', uSun: '#ff9a4a', uDir: new THREE.Vector3(0.6, 0.2, -0.8), uStars: 0.2, uSize: 0.06, uCloud: 0.72, uLit: '#e0603a', uShade: '#2a1220', uBase: 5.1 },
-    fog: ['#3e100c', 16, 150], hemi: ['#8a7c98', '#6a2a1a', 1.15], sun: ['#ffb488', 3], rim: '#ff7a3a', exposure: 1, sat: 0.95, rock: '#2e2224',
+    fog: ['#3e100c', 16, 150], hemi: ['#8a7c98', '#6a2a1a', 1.15], sun: ['#ffb488', 3], rim: '#ff7a3a', exposure: 1, sat: 0.9, rock: '#2e2224', moss: ['#5a4a44', 0.6], air: 0.4,
     song: { root: 110, bpm: 88, voice: 'sawtooth', level: 0.02, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -5, 0, 3], [-14, -7, -2, 1]], arp: [0, 0, 2, 0, 3, 0, 2, 1], melody: [0, null, null, null, 1, null, 0, null, -4, null, null, null, -5, null, null, null, 0, null, 3, null, 5, null, 4, null, 1, null, null, null, 0, null, null, null], drums: ['x..x..x.x..x..x.', '....x.......x.xx', '..x...x...x...x.'] },
     base: (x, z) => { const ridge = Math.abs(noise2(x * 0.026 + 9, z * 0.026 + 4) * 2 - 1); return fbm(x * 0.05, z * 0.05) * 7 - 1.6 - (1 - smooth(0.05, 0.2, ridge)) * 5; },
     hills: 19, outer: (x, z, d) => smooth(R, R + 30, d) * (6 + fbm(x * 0.05, z * 0.05) * 34),
@@ -201,7 +202,7 @@ export const REALMS = [
     name: 'Carrion City', short: 'Nine million wishes', line: 'It could not learn to say no', accent: '#ff3a4a', seed: 37, turn: 0.4,
     nails: 3, orb: '#ff2038', gravity: 24,
     sky: { uTop: '#040306', uMid: '#1a0a12', uBot: '#7a1a1c', uAur: '#2a0408', uSun: '#ff4a3a', uDir: new THREE.Vector3(0.1, 0.26, -1), uStars: 0, uSize: 0.2, uCloud: 0.85, uLit: '#8a2a2a', uShade: '#120a12', uBase: 9.4 },
-    fog: ['#260c12', 14, 140], hemi: ['#a8a4b8', '#5a2020', 1.3], sun: ['#ffb0a0', 2.2], rim: '#ff5a5a', exposure: 1.05, sat: 0.92,
+    fog: ['#260c12', 14, 140], hemi: ['#a8a4b8', '#5a2020', 1.3], sun: ['#ffb0a0', 2.2], rim: '#ff5a5a', exposure: 1.05, sat: 0.9, moss: ['#2a2428', 0.5], air: 0.4,
     song: { root: 130.8, bpm: 100, voice: 'sawtooth', level: 0.024, chords: [[-12, -5, 0, 3], [-16, -9, -4, 0], [-9, -2, 3, 7], [-14, -7, -2, 2]], arp: [0, 3, 2, 3, 4, 3, 2, 3, 1, 3, 2, 3, 5, 3, 4, 3], melody: [12, null, 10, null, 7, null, null, null, 3, null, 5, null, 7, null, null, null, 8, null, 7, null, 3, null, null, null, 2, null, null, null, null, null, null, null], drums: ['x...x...x...x...', '....x.......x...', '..x...x...x...xx'] },
     base: () => 0, outer: () => 0, flat: true,
     paint(c, x, z, h, path) { c.set('#141216').lerp(C('#28222a'), noise2(x * 0.4, z * 0.4)); c.lerp(C('#463c42'), (1 - smooth(2, 2.6, path)) * 0.6); c.lerp(C('#3a0a0c'), smooth(0.66, 0.8, noise2(x * 0.13, z * 0.13 + 4)) * 0.8); },
@@ -217,12 +218,12 @@ export const REALMS = [
   {
     name: 'The Drowned Heaven', short: 'The open eye', line: 'They nailed its eye open', accent: '#ffb45a', seed: 53, turn: 0.9,
     nails: 4, orb: '#ffb02a', gravity: 14,
-    sky: { uTop: '#120c12', uMid: '#4a2220', uBot: '#e08a4a', uAur: '#000000', uSun: '#ffc27a', uDir: new THREE.Vector3(0.5, 0.3, -0.75), uStars: 0, uSize: 0.09, uCloud: 1, uLit: '#c87a52', uShade: '#2a1a22', uBase: 3.7 },
-    fog: ['#6a3a2c', 34, 290], hemi: ['#a89aa8', '#6a4438', 1.35], sun: ['#ffc08a', 3.3], rim: '#ffcf9a', exposure: 0.98, sat: 0.9, rays: 0.55, rock: '#5a4a46',
+    sky: { uTop: '#3e4a5a', uMid: '#a58a68', uBot: '#ffcf86', uAur: '#000000', uSun: '#ffdc9a', uDir: new THREE.Vector3(0.5, 0.32, -0.75), uStars: 0, uSize: 0.07, uCloud: 0.85, uLit: '#ffdca4', uShade: '#6a5a5c', uBase: 3.7 },
+    fog: ['#c79a64', 34, 330], hemi: ['#b4bccb', '#6e5430', 1.1], sun: ['#ffd08a', 4.6], rim: '#ffdfae', exposure: 0.88, sat: 0.92, rays: 0.55, rock: '#75675a', moss: ['#7a6428', 0.6], air: 0.6,
     song: { root: 174.6, bpm: 58, voice: 'sine', level: 0.06, chords: [[-12, -5, 0, 3], [-11, -4, 1, 5], [-12, -6, -1, 3], [-16, -9, -4, 0]], arp: [0, -1, -1, 2, -1, 3, -1, -1], melody: [12, null, null, null, 11, null, null, null, 8, null, null, null, 7, null, null, null, 12, null, null, null, 15, null, 14, null, 11, null, null, null, null, null, null, null], drums: ['x.......x.......', '............x...', 'x...x...x...x...'] },
     base: (x, z) => fbm(x * 0.035, z * 0.035) * 7 - 2.4,
     hills: 22, outer: (x, z, d) => -smooth(R + 1, R + 9, d + fbm(x * 0.1, z * 0.1) * 5) * 46,
-    paint(c, x, z, h, path) { c.set('#4e4630').lerp(C('#7a6a44'), fbm(x * 0.08, z * 0.08)); if (h < -5) c.set('#4a3a38'); c.lerp(C('#8a7a68'), 1 - smooth(1.6, 2.8, path)); c.lerp(C('#4a1612'), smooth(0.64, 0.78, noise2(x * 0.1 + 3, z * 0.1)) * 0.75); },
+    paint(c, x, z, h, path) { c.set('#6e5a2a').lerp(C('#a88a42'), fbm(x * 0.08, z * 0.08)); if (h < -5) c.set('#4a3a38'); c.lerp(C('#8a7a68'), 1 - smooth(1.6, 2.8, path)); c.lerp(C('#4a1612'), smooth(0.64, 0.78, noise2(x * 0.1 + 3, z * 0.1)) * 0.75); },
     ground: { surface: () => detail.ground, scale: 0.16, color: 'float gn=vn2(wp.xz*.2); diffuseColor.rgb*=.86+gn*.28;' },
     build: buildSky,
   },
@@ -290,6 +291,12 @@ export function buildRealm(index) {
   }
   const realm = { index, def, group, h, wards, colliders, heightMap, heights, colors, cells: n, sites, roads, along, pathDistance, tiles: [], ground: (x, z) => { const i = Math.round((z + SIZE / 2) / cell) * n + Math.round((x + SIZE / 2) / cell); return new THREE.Color().fromArray(colors, i * 3); }, liquidY: -99, ticks: [], propModel: null };
   K.tiles.list = realm.tiles; def.build({ realm, group, rng, h, spots, block, colliders, pathDistance, wards });
+  settle({ realm, group, rng, h, spots, block, colliders }, [
+    { ships: 3, beasts: 1, chapels: 4, towers: 4, walls: 16, swords: 6, anchors: 5, cargo: 9, cannons: 6, knights: 6, tombs: 13, flags: 14, ferns: [[420, '#1e2410', '#6a7430', 1.1, 0.2], [130, '#3a2410', '#9a6a30', 0.9, 0.17]], pebbles: [900, '#3a362e', '#7a7264'] },
+    { ships: 2, beasts: 2, chapels: 2, towers: 5, walls: 12, swords: 9, anchors: 5, cargo: 6, cannons: 8, knights: 5, tombs: 9, flags: 16, stone: '#6a5654', pebbles: [900, '#1c1618', '#5a4844'] },
+    { swords: 5, anchors: 5, cargo: 9, cannons: 4, knights: 6, tombs: 8, flags: 16, stone: '#5a5058' },
+    { ships: 4, beasts: 2, chapels: 5, towers: 3, walls: 14, swords: 7, anchors: 6, cargo: 9, cannons: 6, knights: 8, tombs: 9, flags: 14, stone: '#ffe8c4', ferns: [[260, '#4a3410', '#c08a34', 1, 0.18]], pebbles: [700, '#5a4c3a', '#a08c6a'] },
+  ][index]);
   // The dead. Some stand at the paths, some hang, most lie.
   const [stakes, crosses, piles] = [[20, 7, 46], [15, 9, 60], [7, 10, 34], [10, 17, 40]][index], opt = { path: 2.6, minY: realm.liquidY + 0.4 };
   scatter(group, CORPSES.staked(), blocked(block, spots(stakes, 10, R - 2, 1.6, opt), 0.2, 4), { material: FLESH }); scatter(group, CORPSES.cross(), blocked(block, spots(crosses, 12, R - 2, 2, opt).map(s => ({ ...s, ry: Math.atan2(-s.x, -s.z) })), 0.25, 5), { material: FLESH }); scatter(group, CORPSES.pile(), spots(piles, 8, R, 0.6, { ...opt, path: 1.9 }), { material: FLESH, shadow: false });
@@ -315,38 +322,21 @@ const hurt = 1 - w.hp / 130, t = time.value * (1.1 + hurt * 1.6), beat = Math.ex
 // ---------------------------------------------------------------- 1. elven forest
 function buildForest({ realm, group, rng, h, spots, block, colliders }) {
   realm.liquidY = -1.35; group.add(liquid('blood', -1.35, undefined, realm.heightMap));
-  const tree = (seed, tall, leaf, leafTop, dense = 1) => {
-    const parts = [], tw = v => { const k = v.y / tall + 0.5; v.x += Math.sin(k * 3 + seed) * 0.7; v.z += Math.cos(k * 2.4 + seed) * 0.6; const a = Math.atan2(v.z, v.x), f = 1 + Math.max(0, 0.18 - k) * 7 * (0.75 + 0.35 * Math.cos(a * 5 + seed)); v.x *= f; v.z *= f; };
-    parts.push(part(bend(new THREE.CylinderGeometry(0.26, 0.8, tall, 14, 12), tw), '#2e2622', [0, tall / 2 - 0.6, 0], [0, 0, 0], 1, { top: '#5a4c42' }));
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4 + seed, r = i ? 2 + (i % 3) * 0.95 : 0, y = tall - 1.7 + (i % 4) * 1.25 + (i ? 0 : 2.6);
-      parts.push(leaves([Math.cos(a) * r, y, Math.sin(a) * r], 2.5 - (i % 3) * 0.3, Math.round(18 * dense), leaf, leafTop, seed * 31 + i));
-      if (i && i < 6 && dense === 1) parts.push(part(bend(new THREE.CylinderGeometry(0.06, 0.19, 3.6, 7, 3), v => { v.x += (v.y / 3.6) ** 2 * 0.5; }), '#2e2622', [Math.cos(a) * r * 0.5, y - 1.5, Math.sin(a) * r * 0.5], [Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75]));
-    }
-    if (dense === 1 && seed % 2) for (let i = 0; i < 2; i++) {
-      const a = i * 2.1 + seed, x = Math.cos(a) * 2.6, z = Math.sin(a) * 2.6;
-      parts.push(part(cyl(0.02, 0.02, 2.6, 3), '#4c4036', [x, tall - 3.7, z]), part(ico(0.12, 1), '#ff4a1a', [x, tall - 5.1, z], [0, 0, 0], [1, 1.5, 1], { glow: 1.8 }));
-    }
-    return bake(parts, seed);
-  };
   const near = spots(58, 15, R, 3.4), far = spots(230, R + 2, R + 42, 2.6, { path: 0 }); block(near, 1.05, 12);
-  const kinds = [[1, 13, '#161e14', '#4e5a34'], [2, 16, '#1a1c16', '#5a5c3e'], [3, 12, '#3e0c0c', '#a83224']], kind = i => (_, k) => (k % 6 === 5 ? 2 : k % 2) === i;
+  const kinds = [[1, 13, '#2a3014', '#7c7a34'], [2, 17, '#2e2c16', '#8a7a3c'], [3, 12, '#4e1a0c', '#b8502a']], kind = i => (_, k) => (k % 6 === 5 ? 2 : k % 2) === i;
   kinds.forEach(([seed, tall, low, high], i) => {
-    const coarse = tree(seed, tall, low, high, 0.5); scatter(group, tree(seed, tall, low, high), near.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.05 })), { material: K.BARK, low: coarse, near: 30 });
+    const form = { girth: 0.6 + i * 0.1, spread: 1.1, size: 1.9, forks: 7 }, coarse = tree(seed, tall, { ...form, leaf: [low, high], dense: 0.5 }); scatter(group, tree(seed, tall, { ...form, leaf: [low, high] }), near.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.05 })), { material: K.BARK, low: coarse, near: 30 });
     scatter(group, coarse, far.filter(kind(i)).map(s => ({ ...s, s: s.s * 1.45 })), { material: K.BARK, shadow: false });
   });
 
   // The hanged. She made the trees hold them gently.
   const held = near.flatMap((s, i) => [0, 1, 2].slice(0, i % 3 ? 1 : 0).map(k => { const a = i * 1.7 + k * 2.2, q = 1.9 + (k % 2) * 0.7, x = s.x + Math.cos(a) * q, z = s.z + Math.sin(a) * q; return { x, z, y: h(x, z) + 3.4 + ((i * 3 + k) % 5) * 0.55, ry: a, s: 0.95 + (i % 4) * 0.06 }; })); scatter(group, CORPSES.hanged(), held, { material: K.litMaterial({ surface: () => detail.bark, scale: 0.6, gloss: 0.5, sway: 0.03, key: 'hanged' }) });
 
-  // Gates of bone over the paths.
-  const arch = bake([
-    ...[-1, 1].flatMap(s => [part(cyl(0.34, 0.55, 6, 8), '#8a7c64', [s * 3.4, 3, 0], [0, 0, 0], 1, { top: '#cfc0a0' }), part(cyl(0.8, 0.95, 0.6, 8), '#3a302a', [s * 3.4, 0.2, 0]), part(tor(3.6, 0.24, 6, 12, 1.15), '#a89878', [s * -0.18, 5.9, 0], [0, s < 0 ? Math.PI : 0, 0]), part(cone(0.3, 1.8, 5), '#b8a888', [s * 3.8, 7, 0], [0, 0, s * -0.5]), part(ico(0.24, 0), '#ff3a14', [s * 2.5, 4.6, 0], [0, 0, 0], [1, 1.5, 1], { glow: 1.8 })]),
-    part(cone(0.35, 2.2, 5), '#cfc0a0', [0, 10, 0]), part(ico(0.38, 0), '#ff2a14', [0, 8.2, 0], [0, 0, 0], [1, 1.6, 1], { glow: 1.8 }),
-  ], 8);
+  // Gates of a kingdom over the paths.
+  const arch = [0, 1].map(i => bake(gate(i + 2), 8 + i));
   const arches = realm.along(46, 20).map(a => ({ ...a, y: h(a.x, a.z) - 0.1 }));
-  scatter(group, arch, arches, { material: K.BARK });
-  for (const a of arches) for (const s of [-1, 1]) colliders.push({ x: a.x + Math.cos(a.ry) * 3.4 * s, z: a.z - Math.sin(a.ry) * 3.4 * s, r: 0.6, top: a.y + 7 });
+  arch.forEach((m, i) => scatter(group, m, arches.filter((_, k) => k % 2 === i), { material: K.LIT }));
+  for (const a of arches) for (const s of [-1, 1]) colliders.push({ x: a.x + Math.cos(a.ry) * 2.9 * s, z: a.z - Math.sin(a.ry) * 2.9 * s, r: 0.9, top: a.y + 7 });
 
 // Hands of those who were buried in a hurry.
   const reaching = (bend, spread) => bake([sculpt([[[0, -0.3, 0], [bend * 0.3, 0.75, 0], 0.13, 0.085], [[bend * 0.3, 0.75, 0], [bend * 0.42, 1, 0.04], 0.1, 0.12], ...[-1.5, -0.5, 0.5, 1.5].flatMap((k, n) => { const a = [bend * 0.42 + k * 0.065, 1.06, 0.05], b = [bend * 0.42 + k * 0.1 * spread, 1.3 - Math.abs(k) * 0.03, 0.1 + (n % 2) * 0.06], c = [b[0] + k * 0.02, b[1] + 0.1, b[2] + 0.17]; return [[a, b, 0.042, 0.034], [b, c, 0.034, 0.018]]; }), [[bend * 0.42 - 0.1, 0.95, 0.05], [bend * 0.42 - 0.26, 1.12, 0.16], 0.045, 0.024]], '#4a3e34', '#94806a', { blend: 0.06, step: 0.068, mirror: false }), part(cyl(0.34, 0.5, 0.16, 9), '#2a2018', [0, 0.02, 0])], 3);
@@ -367,8 +357,8 @@ function buildForest({ realm, group, rng, h, spots, block, colliders }) {
 const blocked = (block, list, r, top) => { block(list, r, top); return list; };
 // Grass takes its colour from the ground below it. It is cut into tiles, and only tiles near the player are drawn.
 function grass(realm, group, list, rng) {
-  const blade = (x, z, r, hh, w = 0.085) => part(bend(new THREE.PlaneGeometry(w, hh, 1, 2).translate(0, hh / 2, 0), v => { const k = Math.max(0, v.y / hh); v.x *= 1 - k ** 1.6 * 0.96; v.z += k * k * 0.3; }), '#a8a288', [x, 0, z], [0, r, 0], 1, { top: '#d8c89a', jitter: 0.06 });
-  const tuft = bake([blade(0, 0, 0, 0.8), blade(0.17, 0.1, 1.3, 0.62), blade(-0.15, 0.13, 2.5, 0.7), blade(0.04, -0.18, 3.7, 0.55), blade(-0.12, -0.12, 5, 0.66)]);
+  const blade = (x, z, r, hh, w = 0.042) => part(bend(new THREE.PlaneGeometry(w, hh, 1, 3).translate(0, hh / 2, 0), v => { const k = Math.max(0, v.y / hh); v.x *= 1 - k ** 1.4 * 0.97; v.z += k ** 1.8 * hh * 0.55; v.y -= k ** 3 * hh * 0.16; }), '#5a5648', [x, 0, z], [0, r, 0], 1, { top: '#f0e4b8', jitter: 0.08 });
+  const tuft = bake(Array.from({ length: 15 }, (_, i) => { const a = i * 2.4, d = Math.sqrt(i / 15) * 0.42; return blade(Math.cos(a) * d, Math.sin(a) * d, a * 1.7, 0.42 + (i * 7 % 10) / 10 * 0.5); }));
   const normal = tuft.solid.attributes.normal; for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, 1, 0);   // blades take their light from the sky, not from their thin faces
   const tiles = new Map(), T = 16;
   for (const s of list) { const k = `${Math.floor(s.x / T)},${Math.floor(s.z / T)}`; if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push({ ...s, y: s.y - 0.03, s: 0.7 + rng() * 0.75, color: realm.ground(s.x, s.z).multiplyScalar(1.12 + rng() * 0.2) }); }

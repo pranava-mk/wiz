@@ -120,13 +120,13 @@ export function crease(g, limit = 0.5) {
 
 // ---------------------------------------------------------------- materials
 // Shared by every material: sun, sky image for reflections, and what bends the grass.
-export const world = { uTime: time, uRim: rim, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color('#fff') }, uEnv: { value: null }, uPlayer: { value: new THREE.Vector3(0, -99, 0) }, uBlast: { value: new THREE.Vector4(0, 0, 0, 0) } };
-// Soft two-tone light, as in painted animation: a short, clean step from light to shade.
+export const world = { uTime: time, uRim: rim, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color('#fff') }, uEnv: { value: null }, uMoss: { value: new THREE.Color('#3a4020') }, uMossK: { value: 0 }, uAir: { value: 0.5 }, uPlayer: { value: new THREE.Vector3(0, -99, 0) }, uBlast: { value: new THREE.Vector4(0, 0, 0, 0) } };
+// Natural light. `soft` lets light creep past the edge of the shade, for flesh, cloth and leaves.
 const RAMP = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('saturate( dot( geometryNormal, directLight.direction ) )', 'wizRamp( dot( geometryNormal, directLight.direction ) )');
 const NO_FLIP = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
 export const ENV = 'vec3 env(vec3 d){ return texture2D(uEnv,vec2(atan(d.z,d.x)*.1591549+.5,asin(clamp(d.y,-1.,1.))*.3183099+.5)).rgb; }';
 let materialId = 0;
-export function litMaterial({ sway = 0, color = '', glow = '', surface = null, scale = 0.3, bump = 0.9, grain = 0.75, local = false, gloss = 0, reflect = 0, leaf = false, grass = false, soft = 0.36, key, ...options } = {}) {
+export function litMaterial({ sway = 0, color = '', glow = '', surface = null, scale = 0.3, bump = 0.9, grain = 0.75, local = false, gloss = 0, reflect = 0, leaf = false, grass = false, soft = 0.36, flutter = false, key, ...options } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...options }); key ??= `lit${materialId++}`;
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = shader => {
@@ -150,27 +150,33 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         #else
           transformed.xz += off;
         #endif` : ''}
+        ${flutter ? 'float fk = clamp(-position.y*.4,0.,1.); vec3 fo = vec3(sin(uTime*1.7+position.y*1.4+wp0.x*.4)*.10, 0., sin(uTime*2.3+position.x*1.8+position.y*1.1+wp0.z*.3)*.26+sin(uTime*1.1+wp0.x)*.16)*fk; transformed += fo;' : ''}
         vWp = wp0.xyz; ${local ? 'vDp = position; vDn = normal;' : 'vDp = wp0.xyz; vDn = mat3(modelMatrix)*dn;'}`);
     let f = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uRim, uSunDir, uSunCol; uniform sampler2D uEnv; varying vec3 vWp, vDp, vDn; varying float vTip; vec3 dOff;
-        ${surface ? 'uniform sampler2D uDetail;' : ''} float wizRamp(float x){ return smoothstep(-.10,${soft.toFixed(2)},x)*(.72+.28*clamp(x,0.,1.)); }\n${GLSL_NOISE}\n${ENV}`)
+        ${surface ? 'uniform sampler2D uDetail;' : ''} float wizRamp(float x){ const float w=${(leaf || grass ? 0.45 : soft > 0.4 ? 0.25 : 0.06).toFixed(2)}; return clamp((x+w)/(1.+w),0.,1.); }\nuniform vec3 uMoss; uniform float uMossK, uAir;\n${GLSL_NOISE}\n${ENV}`)
       .replace('#include <lights_lambert_pars_fragment>', RAMP)
       .replace('#include <color_fragment>', `#include <color_fragment>\n vec3 wp = vWp; dOff = vec3(0.); float lum = .5;
         ${surface ? `vec3 dn = normalize(vDn); vec3 bw = pow(abs(dn),vec3(5.)); bw /= bw.x+bw.y+bw.z; vec3 dq = vDp*${scale.toFixed(4)};
         vec3 sx = texture2D(uDetail,dq.zy).rgb-vec3(.5,.5,0.), sy = texture2D(uDetail,dq.xz).rgb-vec3(.5,.5,0.), sz = texture2D(uDetail,dq.xy).rgb-vec3(.5,.5,0.);
         lum = sx.b*bw.x+sy.b*bw.y+sz.b*bw.z; dOff = vec3(0.,sx.g,sx.r)*bw.x+vec3(sy.r,0.,sy.g)*bw.y+vec3(sz.r,sz.g,0.)*bw.z;
-        diffuseColor.rgb *= mix(1., .28+lum*1.55, ${grain.toFixed(2)});` : ''}
+        diffuseColor.rgb *= mix(1., .20+lum*1.62, ${grain.toFixed(2)}); ${local ? '' : `float big = vn2(wp.xz*.06+wp.y*.05)*.6+vn2(wp.xz*.31+wp.y*.4)*.4; diffuseColor.rgb *= .74+big*.52; float ms = smoothstep(.52,.86,dn.y*.72+(big-.5)*.55+(lum-.5)*.5)*uMossK; diffuseColor.rgb = mix(diffuseColor.rgb,uMoss*(.45+lum*1.1),ms); float grim = smoothstep(.75,.2,big)*(1.-abs(dn.y))*.35; diffuseColor.rgb *= 1.-grim;`}` : ''}
         ${color}`)
       .replace('#include <normal_fragment_begin>', leaf || grass ? NO_FLIP : '#include <normal_fragment_begin>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surface && !local ? `normal = normalize(normal + (viewMatrix*vec4(dOff*${bump.toFixed(2)}*2.,0.)).xyz);` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n vec3 toEye = normalize(cameraPosition-vWp); ${leaf || grass ? `totalEmissiveRadiance += diffuseColor.rgb*uSunCol*pow(max(dot(-toEye,uSunDir),0.),4.)*${leaf ? '.42' : '.34*vTip'};` : ''}
         ${grass ? 'float gw = smoothstep(.55,.95,sin(vWp.x*.09+vWp.z*.07+uTime*1.1)*.5+.5); diffuseColor.rgb *= 1.+gw*vTip*.38;' : ''}\n${glow}`)
       .replace('#include <opaque_fragment>', `float rimF = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.5);
-        ${leaf || grass ? '' : 'outgoingLight += uRim * rimF * .30 * (diffuseColor.rgb + .10);'}
+        ${leaf || grass ? '' : 'outgoingLight += uRim * rimF * .10 * (diffuseColor.rgb + .03);'}
+        ${leaf || grass ? '' : `{ vec3 wn = normalize((vec4(normal,0.)*viewMatrix).xyz), hv = normalize(uSunDir+toEye); float rough = clamp(${gloss ? '.62' : '.86'}-(lum-.5)*.5,.3,1.), a2 = rough*rough*rough*rough, nh = max(dot(wn,hv),0.), dd = nh*nh*(a2-1.)+1.; float shade = clamp(dot(reflectedLight.directDiffuse,vec3(.4))/max(dot(diffuseColor.rgb,vec3(.4)),.02),0.,1.); outgoingLight += uSunCol*min(a2/(3.14159*dd*dd),6.)*.055*shade; outgoingLight *= mix(1.,smoothstep(-.05,.42,lum),${surface ? '.55' : '0.'}); }`}
         ${gloss || reflect ? `vec3 wn2 = normalize((vec4(normal,0.)*viewMatrix).xyz); float lit2 = smoothstep(.0,.25,dot(reflectedLight.directDiffuse,vec3(.4))/max(dot(diffuseColor.rgb,vec3(.4)),.02));` : ''}
         ${gloss ? `outgoingLight += uSunCol*pow(max(dot(wn2,normalize(uSunDir+toEye)),0.),70.)*${gloss.toFixed(2)}*lit2;` : ''}
         ${reflect ? `outgoingLight += min(env(reflect(-toEye,wn2)),vec3(2.))*(.05+.95*pow(1.-max(dot(wn2,toEye),0.),4.))*${reflect.toFixed(2)}*REFL;` : ''}
         #include <opaque_fragment>`);
+    f = f.replace('#include <fog_fragment>', `#ifdef USE_FOG
+      float fogF = smoothstep(fogNear,fogFar,vFogDepth); fogF = 1.-pow(1.-fogF,1.35); vec3 vd = -toEye; float sd = max(dot(vd,uSunDir),0.); vec3 air = mix(fogColor,env(normalize(vec3(vd.x,max(vd.y,.02)+.05,vd.z))),uAir*smoothstep(.15,.9,fogF)); air += uSunCol*(pow(sd,9.)*.12+pow(sd,2.)*.03); float low = exp(-max(vWp.y+1.,0.)*.16)*smoothstep(12.,90.,vFogDepth)*.35;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb,air,clamp(fogF+low*(1.-fogF),0.,1.));
+    #endif`);
     if (reflect) f = f.replaceAll('REFL', glow.includes('wet') ? 'wet' : '(.35+lum)');
     shader.fragmentShader = f;
   };
