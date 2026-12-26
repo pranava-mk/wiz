@@ -509,9 +509,9 @@ function frame(now) {
   if (frames % 2 === 0 || sun.userData.realm !== realmIndex) { sun.userData.realm = realmIndex; _r.crossVectors(UP, _v).normalize(); _f.crossVectors(_v, _r); const texel = 76 / 2048, a = cam.focus.dot(_r), b = cam.focus.dot(_f); sun.target.position.copy(cam.focus).addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_f, Math.round(b / texel) * texel - b); sun.position.copy(sun.target.position).addScaledVector(_v, 80); renderer.shadowMap.needsUpdate = true; }
   veil = veilTo ? Math.min(1, veil + real * 4) : Math.max(0, veil - real * 1.5); const dark = Math.max(ease(veil), cam.dip, state !== 'playing' ? 0 : travel > 0.6 ? (1.2 - travel) / 0.6 : Math.max(0, travel / 0.6)); if (dark !== frame.dark) $('fade').style.opacity = frame.dark = dark;
   const fight = state !== 'playing' ? 0 : G.foes.boss ? 1 : Math.min(0.95, G.foes.list.reduce((n, f) => n + (f.sleep || f.p.distanceTo(player.p) > 45 ? 0 : f.elite ? 0.8 : 0.24), 0)); music(real, G.realm.def.song, fight, !fight || !G.foes.boss ? 0 : G.foes.boss.raged ? 2 : 1); muffle(state === 'paused' || state === 'map' ? 0.75 : burst.t > 0 ? 0.35 : tempo.now < 0.7 ? 0.65 : 0); hud(dt); look(real);
-  // Lower the resolution when the machine cannot keep up. Try to go back up later; if that fails, wait longer before the next try.
+  // Lower the resolution when the machine cannot keep up. `slow` follows the usual frame time: a rare long frame moves it no more than any other. Try to go back up later; if that fails, wait longer before the next try.
   if (document.visibilityState === 'visible' && state === 'playing') {
-    slow = damp(slow, Math.min(real, 1 / 24), 0.7, real); calmFor = slow < 1 / 56 ? calmFor + real : 0; sinceChange += real;
+    slow += clamp(real - slow, -0.00012, 0.00012); calmFor = slow < 1 / 56 ? calmFor + real : 0; sinceChange += real;
     if (runTime > 3 && sinceChange > 2 && slow > 1 / 49 && quality > 0.5) { if (sinceChange < 6) patience *= 2; quality = Math.max(0.5, quality * 0.88); slow = 1 / 60; sinceChange = 0; resize(); }
     else if (quality < 1 && calmFor > patience) { quality = Math.min(1, quality / 0.88); calmFor = sinceChange = 0; resize(); }
   }
