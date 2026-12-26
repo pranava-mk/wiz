@@ -150,12 +150,13 @@ portal.add(new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), portalMaterial)); c
 
 // ---------------------------------------------------------------- realms
 const realms = [];
+const _tone = new THREE.Color();
 function enterRealm(i) {
   if (G.realm) scene.remove(G.realm.group);
   const realm = realms[i] ??= buildRealm(i), d = realm.def; realmIndex = i; G.realm = realm; realm.fx = G.fx; scene.add(realm.group);
   if (realm.hologram && !realm.hologramMesh) { const h = realm.hologramMesh = wizard.hologram(realm.hologram); h.scale.setScalar(20); h.position.copy(realm.hologramAt); realm.group.add(h); realm.ticks.push(() => { h.rotation.y = Math.sin(K.time.value * 0.3) * 0.5; h.position.y = 13 + Math.sin(K.time.value * 0.5) * 1.5; }); }
   sky.set(d.sky); scene.fog.color.set(d.fog[0]); scene.fog.near = d.fog[1]; scene.fog.far = d.fog[2]; hemi.color.set(d.hemi[0]); hemi.groundColor.set(d.hemi[1]); hemi.intensity = d.hemi[2]; sun.color.set(d.sun[0]); sun.intensity = d.sun[1];
-  K.rim.value.set(d.rim); K.world.uMoss.value.set(d.moss?.[0] ?? '#333'); K.world.uMossK.value = d.moss?.[1] ?? 0; K.world.uAir.value = d.air ?? 0.4; K.world.uSkyLow.value.set(d.sky.uBot); K.world.uSkyMid.value.set(d.sky.uMid); post.u.exposure.value = d.exposure; post.u.heat.value = d.heat ?? 0; post.u.sat.value = d.sat ?? 1.12; K.world.uSunCol.value.set(d.sun[0]).multiplyScalar(d.sun[1] / 2.6); ambience(state === 'playing' ? i : -1); G.accent.set(d.accent); G.fx.land(realm, DUST[i]); document.documentElement.style.setProperty('--accent', d.accent);
+  K.rim.value.set(d.rim); K.world.uMoss.value.set(d.moss?.[0] ?? '#333'); K.world.uMossK.value = d.moss?.[1] ?? 0; K.world.uAir.value = d.air ?? 0.4; K.world.uSkyLow.value.set(d.sky.uBot); K.world.uSkyMid.value.set(d.sky.uMid); K.world.uSkyTop.value.set(d.sky.uTop).lerp(_tone.set(d.sky.uShade), d.sky.uCloud * 0.55); if (d.flat) { K.world.uSkyLow.value.lerp(_tone.set(d.sky.uMid), 0.45); K.world.uSkyMid.value.lerp(_tone.set(d.sky.uShade), 0.65); }   // between towers the sky is mostly cloud post.u.exposure.value = d.exposure; post.u.heat.value = d.heat ?? 0; post.u.sat.value = d.sat ?? 1.12; K.world.uSunCol.value.set(d.sun[0]).multiplyScalar(d.sun[1] / 2.6); ambience(state === 'playing' ? i : -1); G.accent.set(d.accent); G.fx.land(realm, DUST[i]); document.documentElement.style.setProperty('--accent', d.accent);
   G.fx.clear(); G.slash.clear(); melee.clear(); G.mind.clear(); G.arena.enter(realm, i); view.lock = null; player.roll = null; player.drink = 0; G.exit = null; G.quests.enter(realm, i); G.map.enter(realm, i); G.foes.clear(); G.spells.clear(); bursts.clear(); G.gore.clear(); G.will.clear(); silence(); burst.t = 0; hits.t = 0; Object.assign(tempo, { to: 1, left: 0, stop: 0, witch: 0 }); cine.kind = ''; for (const h of hearts) { h.t = 0; h.m.visible = false; }
   for (const w of realm.wards) { w.awake = w.guarded = false; w.charge = w.jolt = 0; w.hp = 130; w.group.rotation.z = Math.cos(w.z) * 0.09; }
   for (const o of realm.props) { o.dead = o.fuse = 0; o.p.set(o.home.x, o.home.y + 0.9, o.home.z); o.v.set(0, 0, 0); o.mesh.visible = true; }
@@ -416,12 +417,18 @@ const wall = (x, y, z, pad) => { for (const c of G.realm.near(x, z)) { if (y > c
 function room(o, f, far, pad, step) { for (let s = 0.5; s <= far; s += step) { const x = o.x - f.x * s, y = o.y - f.y * s, z = o.z - f.z * s; if (wall(x, y, z, pad) || y < floorAt(x, z) + 0.45) return Math.max(0.55, s - step - 0.05); } return far; }
 // The side from which most of a place can be seen.
 function openSide(A) { let best = A.gate, low = 1e9; for (let i = 0; i < 24; i++) { const a = A.gate + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.262; let n = i * 0.12; for (let r = 60; r > 31; r -= 3) for (const s of [-0.2, -0.08, 0, 0.08, 0.2]) { const x = A.x + Math.sin(a + s) * r, z = A.z + Math.cos(a + s) * r; for (const c of G.realm.near(x, z)) if (c.top > A.y + 5) { n += r > 44 ? 2 : 0.6; break; } n += Math.max(0, floorAt(x, z) - A.y - 8) * 0.3; } if (n < low) { low = n; best = a; } } return best; }
+// The page of the lands shows the land from a side where nothing stands in front of the lens.
+function overlook() {
+  if (cam.view?.realm === G.realm) return cam.view.q; let best = TITLE.land, most = -1; const p = player.p;
+  for (let i = 0; i < 12; i++) for (const r of [19, 13]) { const a = view.yaw + Math.PI + i * TAU / 12, y = TITLE.land[2]; let n = r / 40; for (let s = 1; s < r + 3; s += 0.8) for (const w of [-0.13, 0, 0.13]) if (!wall(p.x + Math.sin(a + w) * s, p.y + 1.6 + (y - 1.6) * s / r, p.z + Math.cos(a + w) * s, 0.9) && !(wall(p.x + Math.sin(a + w) * s, p.y + 2, p.z + Math.cos(a + w) * s, 1.4) && s > r * 0.5)) n += 1 / (r + 3); if (n > most) { most = n; best = [i * TAU / 12, r, y, ...TITLE.land.slice(3)]; } }
+  cam.view = { realm: G.realm, q: best }; return best;
+}
 const TITLE = { menu: [0.62, 6.3, 0.95, 2.35, 1.75, 40], who: [0.4, 3.5, 1.65, 1.15, 1.62, 40], land: [2.5, 19, 7.5, 7, 3.4, 50], keys: [0.62, 6.8, 0.95, 2.35, 1.75, 40] };   // round the figure, away, up, figure to the right, look at, lens
 
 function placeCamera(dt) {
   const p = shown, t = K.time.value; let fov = lens; cam.dip = 0; cam.focus.copy(player.p);
   if (state === 'title') {                                   // the figure at the right, the land behind it, and a slow drift
-    const wide = innerWidth > 720, want = TITLE[leaf], q = cam.page ??= [...want]; for (let i = 0; i < 6; i++) q[i] = damp(q[i], want[i], 2.1, dt); const a = view.yaw + Math.PI + q[0] + Math.sin(t * 0.07) * 0.16, r = q[1] * (wide ? 1 : 1.22) + Math.sin(t * 0.1) * 0.25; player.yaw = view.yaw + Math.PI + 0.25;
+    const wide = innerWidth > 720, want = leaf === 'land' ? overlook() : TITLE[leaf], q = cam.page ??= [...want]; for (let i = 0; i < 6; i++) q[i] = damp(q[i], want[i], 2.1, dt); const a = view.yaw + Math.PI + q[0] + Math.sin(t * 0.07) * 0.16, r = q[1] * (wide ? 1 : 1.22) + Math.sin(t * 0.1) * 0.25; player.yaw = view.yaw + Math.PI + 0.25;
     camera.position.set(p.x + Math.sin(a) * r, p.y + q[2] + Math.sin(t * 0.13) * 0.12, p.z + Math.cos(a) * r); const g = floorAt(camera.position.x, camera.position.z) + 0.55; if (camera.position.y < g) camera.position.y = g; const side = wide ? q[3] * clamp(camera.aspect / 1.78, 0.7, 1.35) : 0;
     camera.lookAt(p.x - Math.cos(a) * side, p.y + q[4] - (wide ? 0 : 0.75), p.z + Math.sin(a) * side); view.focus = leaf === 'land' ? 0 : r * 1.5; setLens(wide ? q[5] : lens - 6, 1); view.film = 0; cam.hand = 0; return;
   }
@@ -504,6 +511,7 @@ function frame(now) {
   const l = wizard.light; l.position.copy(wizard.tip); l.position.y += 0.9; l.color.copy(ELEMENTS[G.spells.selected].tint); l.intensity = 0.06 + wizard.castT * 9 + (burst.t > 0 ? 4 : 0);
   const key = G.fx.lights[1]; if (state === 'title') { key.l.color.set('#fff1dc'); key.power = 9; key.l.position.set(camera.position.x + Math.cos(player.yaw) * 1.6, player.p.y + 3.1, camera.position.z - Math.sin(player.yaw) * 1.6); }   // a soft key light for the portrait
   G.fx.update(dt); sky.mesh.position.copy(camera.position);
+  for (const f of G.foes.list) { const hide = burst.t > 0 && f.p.distanceTo(player.p) < (f.boss ? 14 : 5); if (hide || f.veiled) f.group.visible = !hide; f.veiled = hide; }   // nobody stands in front of the lens in the picture of a burst
   // The shadow map moves in whole texels, so edges do not crawl. It is redrawn on every 2nd frame.
   const d = G.realm.def.sky.uDir; _v.set(d.x, Math.max(d.y, 0.62), d.z).normalize(); K.world.uSunDir.value.copy(_v);
   if (frames % 2 === 0 || sun.userData.realm !== realmIndex) { sun.userData.realm = realmIndex; _r.crossVectors(UP, _v).normalize(); _f.crossVectors(_v, _r); const texel = 76 / 2048, a = cam.focus.dot(_r), b = cam.focus.dot(_f); sun.target.position.copy(cam.focus).addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_f, Math.round(b / texel) * texel - b); sun.position.copy(sun.target.position).addScaledVector(_v, 80); renderer.shadowMap.needsUpdate = true; }

@@ -120,7 +120,7 @@ export function crease(g, limit = 0.5) {
 
 // ---------------------------------------------------------------- materials
 // Shared by every material: sun, sky image for reflections, and what bends the grass.
-export const world = { uTime: time, uRim: rim, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color('#fff') }, uEnv: { value: null }, uMoss: { value: new THREE.Color('#3a4020') }, uMossK: { value: 0 }, uAir: { value: 0.5 }, uSkyLow: { value: new THREE.Color() }, uSkyMid: { value: new THREE.Color() }, uPlayer: { value: new THREE.Vector3(0, -99, 0) }, uBlast: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const world = { uTime: time, uRim: rim, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color('#fff') }, uEnv: { value: null }, uMoss: { value: new THREE.Color('#3a4020') }, uMossK: { value: 0 }, uAir: { value: 0.5 }, uSkyLow: { value: new THREE.Color() }, uSkyTop: { value: new THREE.Color() }, uSkyMid: { value: new THREE.Color() }, uPlayer: { value: new THREE.Vector3(0, -99, 0) }, uBlast: { value: new THREE.Vector4(0, 0, 0, 0) } };
 // Natural light. `soft` lets light creep past the edge of the shade, for flesh, cloth and leaves.
 const RAMP = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('saturate( dot( geometryNormal, directLight.direction ) )', 'wizRamp( dot( geometryNormal, directLight.direction ) )');
 const NO_FLIP = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
@@ -154,7 +154,7 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         vWp = wp0.xyz; ${local ? 'vDp = position; vDn = normal;' : 'vDp = wp0.xyz; vDn = mat3(modelMatrix)*dn;'}`);
     let f = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec3 uRim, uSunDir, uSunCol; uniform sampler2D uEnv; varying vec3 vWp, vDp, vDn; varying float vTip; vec3 dOff;
-        ${surface ? 'uniform sampler2D uDetail;' : ''} float wizRamp(float x){ const float w=${(leaf || grass ? 0.45 : soft > 0.4 ? 0.25 : 0.06).toFixed(2)}; return clamp((x+w)/(1.+w),0.,1.); }\nuniform vec3 uMoss; uniform vec3 uSkyLow, uSkyMid; uniform float uMossK, uAir;\n${GLSL_NOISE}\n${ENV}`)
+        ${surface ? 'uniform sampler2D uDetail;' : ''} float wizRamp(float x){ const float w=${(leaf || grass ? 0.45 : soft > 0.4 ? 0.25 : 0.06).toFixed(2)}; return clamp((x+w)/(1.+w),0.,1.); }\nuniform vec3 uMoss; uniform vec3 uSkyLow, uSkyMid, uSkyTop; uniform float uMossK, uAir;\n${GLSL_NOISE}\n${ENV}`)
       .replace('#include <lights_lambert_pars_fragment>', RAMP)
       .replace('#include <color_fragment>', `#include <color_fragment>\n vec3 wp = vWp; dOff = vec3(0.); float lum = .5;
         ${surface ? `vec3 dn = normalize(vDn); vec3 bw = abs(dn); bw *= bw*bw*bw; bw /= bw.x+bw.y+bw.z; vec3 dq = vDp*${scale.toFixed(4)};
@@ -174,7 +174,7 @@ export function litMaterial({ sway = 0, color = '', glow = '', surface = null, s
         ${reflect ? `outgoingLight += min(env(reflect(-toEye,wn2)),vec3(2.))*(.05+.95*pow(1.-max(dot(wn2,toEye),0.),4.))*${reflect.toFixed(2)}*REFL;` : ''}
         #include <opaque_fragment>`);
     f = f.replace('#include <fog_fragment>', `#ifdef USE_FOG
-      float fogF = smoothstep(fogNear,fogFar,vFogDepth); fogF = 1.-pow(1.-fogF,1.35); vec3 vd = -toEye; float sd = max(dot(vd,uSunDir),0.); vec3 air = mix(fogColor,mix(uSkyLow,uSkyMid,smoothstep(-.02,.34,vd.y)),uAir*smoothstep(.15,.9,fogF)); air += uSunCol*(pow(sd,9.)*.12+pow(sd,2.)*.03); float low = exp(-max(vWp.y+1.,0.)*.16)*smoothstep(12.,90.,vFogDepth)*.35;
+      float fogF = smoothstep(fogNear,fogFar,vFogDepth); fogF = 1.-pow(1.-fogF,1.35); vec3 vd = -toEye; float sd = max(dot(vd,uSunDir),0.); vec3 air = mix(fogColor,mix(mix(uSkyLow,uSkyMid,smoothstep(-.02,.30,vd.y)),uSkyTop,smoothstep(.12,.75,vd.y)),max(uAir,smoothstep(.06,.36,vd.y))*smoothstep(.15,.9,fogF)); air += uSunCol*(pow(sd,9.)*.12+pow(sd,2.)*.03); float low = exp(-max(vWp.y+1.,0.)*.16)*smoothstep(12.,90.,vFogDepth)*.35;
       gl_FragColor.rgb = mix(gl_FragColor.rgb,air,clamp(fogF+low*(1.-fogF),0.,1.)*${haze.toFixed(2)});
     #endif`);
     if (reflect) f = f.replaceAll('REFL', glow.includes('wet') ? 'wet' : '(.35+lum)');

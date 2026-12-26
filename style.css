@@ -128,3 +128,5 @@ dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 
 @keyframes hold { 0%, 95% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; transition-duration: 0.01s !important; } #fell.show { animation: hold 4s !important; } #banner.show { animation: hold var(--t, 1.6s) !important; } #fell.show b, #banner.show b { animation: none !important; } #cards div { animation: none !important; opacity: 1; } #life.low, #burst.full { animation: none !important; } }
 #will.full svg { color: #ff4a4a; } #will.full .gauge { box-shadow: 0 0 10px #ff2a3a90; } .touch #will { pointer-events: auto; touch-action: none; }
+@media (min-width: 721px) { #title .keyed { display: grid; grid-template-columns: max-content max-content max-content max-content; column-gap: 22px; row-gap: 7px; } #title .keyed dd { margin: 0 18px 0 0; } }
+.touch.fight #voice { align-self: flex-start; max-width: 54%; text-align: left; font-size: 16px; }
