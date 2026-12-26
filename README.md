@@ -43,8 +43,9 @@ Story pages show before each land. Click or push a key to go on. Push `Esc` to s
 | Right button, or `F` | Use the selected power |
 | `1` to `5` | Use that power at once |
 | Wheel | Select a power |
-| `Shift` | Tap to roll. Hold it to run |
-| `Space` | Jump. Push again in the air for a second jump |
+| `Space` with a direction | Roll to that side: front, back, left or right |
+| `Space` alone | Jump. Push again in the air for a second jump |
+| `Shift` | Hold it to run. `Space` in a run is a jump. A tap from a stand is a step back |
 | `E` | Launch, and finish a kneeling god |
 | `T`, or middle button | Lock the camera on a target |
 | `C` | Drink |
@@ -90,7 +91,7 @@ Each hit fills the ring. When the ring is full, push `R` for the burst of the se
 
 ### The gods
 
-A god has a life bar and a thin bar for its balance. Heavy blows break the balance. Then the god kneels, and `E` gives a critical blow. You can roll through each blow: nothing hurts you for the first 0.43 seconds. A roll cannot be stopped, and your own blow must land before a roll can start. One input waits for the end of the roll. A strike from a roll is a special blow. Without a direction, you step back, with much less protection. You can jump over the low ones.
+A god has a life bar and a thin bar for its balance. Heavy blows break the balance. Then the god kneels, and `E` gives a critical blow. You can roll through each blow: nothing hurts you for the first 0.43 seconds. A roll cannot be stopped, and your own blow must land before a roll can start. One input waits for the end of the roll. A strike from a roll is a special blow. A step back protects you much less. You can jump over the low ones.
 
 ### Will
 
